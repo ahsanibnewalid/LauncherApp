@@ -68,7 +68,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -603,7 +602,7 @@ private fun MediaControllerWidget() {
             delay(1800)
         }
     }
-    val active = controller
+    val active = remember(controller, refresh) { controller }
     val title = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "No active media"
     val artist = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
     val playing = active?.playbackState?.state == PlaybackState.STATE_PLAYING
