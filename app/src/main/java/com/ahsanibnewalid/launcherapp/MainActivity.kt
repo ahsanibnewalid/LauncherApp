@@ -302,10 +302,14 @@ private fun AppIcon(
     onLongClick: () -> Unit,
     compact: Boolean
 ) {
-    val icon by produceState<ImageBitmap?>(initialValue = null, app.componentName) {
+    val icon: ImageBitmap? by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = app.componentName
+    ) {
         val drawable = repository.loadIcon(app)
         value = drawable?.let { drawableToBitmap(it) }
     }
+    val resolvedIcon: ImageBitmap? = icon
 
     Column(
         modifier = Modifier
@@ -320,9 +324,9 @@ private fun AppIcon(
                 .background(Color.White.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center
         ) {
-            if (icon != null) {
+            if (resolvedIcon != null) {
                 Image(
-                    bitmap = icon!!,
+                    bitmap = resolvedIcon,
                     contentDescription = app.label,
                     modifier = Modifier.fillMaxSize().padding(5.dp),
                     contentScale = ContentScale.Fit
@@ -449,9 +453,13 @@ private fun DrawerAppRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val icon by produceState<ImageBitmap?>(initialValue = null, app.componentName) {
+    val icon: ImageBitmap? by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = app.componentName
+    ) {
         value = repository.loadIcon(app)?.let { drawableToBitmap(it) }
     }
+    val resolvedIcon: ImageBitmap? = icon
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -467,9 +475,9 @@ private fun DrawerAppRow(
                 .background(Color.White.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            if (icon != null) {
+            if (resolvedIcon != null) {
                 Image(
-                    bitmap = icon!!,
+                    bitmap = resolvedIcon,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().padding(4.dp)
                 )
