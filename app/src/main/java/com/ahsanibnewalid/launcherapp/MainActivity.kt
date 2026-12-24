@@ -41,7 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.input.pointer.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -204,24 +204,9 @@ private fun LauncherScreen(repository: AppRepository) {
                         )
                     }
                     .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val down = awaitPointerEvent()
-                                val first = down.changes.firstOrNull() ?: continue
-                                if (first.pressed) {
-                                    val start = first.position
-                                    val startTime = System.currentTimeMillis()
-                                    var end = start
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        end = event.changes.firstOrNull()?.position ?: end
-                                    } while (event.changes.any { it.pressed })
-                                    if ((end - start).getDistance() < 18f && System.currentTimeMillis() - startTime < 350L) {
-                                        // Single taps are intentionally ignored; double tap is handled by the clock area.
-                                    }
-                                }
-                            }
-                        }
+                        detectTapGestures(onDoubleTap = {
+                            if (!LockScreenAccessibilityService.lock()) requestAccessibility(context)
+                        })
                     }
                     .padding(top = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
