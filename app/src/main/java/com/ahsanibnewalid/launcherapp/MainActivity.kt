@@ -18,6 +18,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,7 +111,8 @@ private fun LauncherScreen(repository: AppRepository) {
     val labels = remember(refreshVersion) { prefs.labels() }
     val visibleApps = remember(apps, hidden) { apps.filterNot { it.packageName in hidden } }
     val appMap = remember(apps) { apps.associateBy { it.componentName.flattenToString() } }
-    val favorites = pinned.mapNotNull { appMap[it] }.take(5)
+    val favorites = pinned.mapNotNull { appMap[it] }.take(7)
+    val monochromeIcons = remember(refreshVersion) { prefs.monochromeIcons() }
     var lastAutoLaunch by remember { mutableStateOf("") }
 
     fun refreshPrefs() { refreshVersion++ }
@@ -193,9 +196,7 @@ private fun LauncherScreen(repository: AppRepository) {
                             onDragEnd = {
                                 when {
                                     dy < -55f -> drawerOpen = true
-                                    dy > 65f -> {
-                                        if (!LockScreenAccessibilityService.notifications()) requestAccessibility(context)
-                                    }
+                                    dy > 65f -> if (!LockScreenAccessibilityService.notifications()) requestAccessibility(context)
                                     dx < -65f -> launchComponent(prefs.leftShortcut())
                                     dx > 65f -> launchComponent(prefs.rightShortcut())
                                 }
@@ -209,34 +210,61 @@ private fun LauncherScreen(repository: AppRepository) {
                             if (!LockScreenAccessibilityService.lock()) requestAccessibility(context)
                         })
                     }
-                    .padding(top = 22.dp),
+                    .padding(top = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text("⚙", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { settingsOpen = true }.padding(10.dp))
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(18.dp))
                 ClockWidget(
                     onClock = { openClock(context) },
                     onDate = { openCalendar(context) }
                 )
-                Spacer(Modifier.weight(1f))
-                if (favorites.isNotEmpty()) {
-                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        items(favorites, key = { it.componentName.flattenToString() }) { app ->
-                            LauncherAppTile(
-                                app = app, title = labels[app.componentName.flattenToString()] ?: app.label,
-                                repository = repository, compact = true,
-                                onClick = { launch(app) }, onLongClick = { selected = app }
+                Spacer(Modifier.height(58.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    favorites.forEachIndexed { index, app ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { launch(app) },
+                                    onLongClick = { selected = app }
+                                )
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconImage(app, repository, 27, monochromeIcons)
+                            Spacer(Modifier.width(16.dp))
+                            Text(
+                                text = labels[app.componentName.flattenToString()] ?: app.label,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (index != favorites.lastIndex) {
+                            Box(
+                                Modifier.fillMaxWidth().height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.12f))
                             )
                         }
                     }
-                } else {
-                    Text("Open the app drawer and long-press an app to pin it", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+                    if (favorites.isEmpty()) {
+                        Text(
+                            "Open the app drawer and long-press an app to pin it",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 13.sp
+                        )
+                    }
                 }
-                Spacer(Modifier.height(22.dp))
-                Text("Swipe up · Swipe down for notifications", color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.weight(1f))
+                Text("Swipe up for apps · Swipe down for notifications", color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp)
+                Spacer(Modifier.height(18.dp))
             }
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (drawerOpen) 0f else prefs.dim()))) {}
