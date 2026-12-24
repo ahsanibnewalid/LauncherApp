@@ -87,6 +87,7 @@ fun LauncherSettingsSheet(
             }
             OutlinedButton(onClick = {
                 prefs.resetTheme()
+                dim = prefs.dim()
                 accent = prefs.accentPreset(); textTone = prefs.textTone(); textShadow = prefs.textShadow()
                 fontStyle = prefs.fontStyle(); labelSize = prefs.appLabelSize(); rowSpacing = prefs.rowSpacing()
                 showIcons = prefs.showAppIcons(); iconSize = prefs.iconSize(); iconMask = prefs.iconMask()
@@ -273,6 +274,16 @@ fun LauncherSettingsSheet(
                 minLines = 4, label = { Text("Paste backup JSON here to restore") })
             Button(onClick = {
                 val ok = prefs.importJson(backup)
+                if (ok) {
+                    dim = prefs.dim(); accent = prefs.accentPreset(); textTone = prefs.textTone()
+                    textShadow = prefs.textShadow(); fontStyle = prefs.fontStyle()
+                    labelSize = prefs.appLabelSize(); rowSpacing = prefs.rowSpacing()
+                    showIcons = prefs.showAppIcons(); iconSize = prefs.iconSize(); iconMask = prefs.iconMask()
+                    clockStyle = prefs.clockStyle(); clockScale = prefs.clockScale()
+                    clock24h = prefs.use24HourClock(); clockDate = prefs.showClockDate()
+                    clockBattery = prefs.showClockBattery(); clockAlarm = prefs.showClockAlarm()
+                    onThemeChanged()
+                }
                 Toast.makeText(context, if (ok) "Settings restored" else "Invalid backup JSON", Toast.LENGTH_SHORT).show()
             }, modifier = Modifier.fillMaxWidth()) { Text("Restore JSON backup") }
             Spacer(Modifier.height(24.dp))
