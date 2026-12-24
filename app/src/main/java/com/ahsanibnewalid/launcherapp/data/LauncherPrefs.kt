@@ -84,7 +84,7 @@ class LauncherPrefs(context: Context) {
     fun autoOpenSingleMatch(): Boolean = p.getBoolean("auto_single_match", false)
     fun setAutoOpenSingleMatch(value: Boolean) { p.edit().putBoolean("auto_single_match", value).apply() }
     fun dim(): Float = p.getFloat("wallpaper_dim", 0.30f).coerceIn(0f, .85f)
-    fun setDim(value: Float) { p.edit().putFloat("wallpaper_dim", value.coerceIn(0f, .8f)).apply() }
+    fun setDim(value: Float) { p.edit().putFloat("wallpaper_dim", value.coerceIn(0f, .85f)).apply() }
     fun popupFolders(): Map<String, List<String>> {
         val json = runCatching { JSONObject(p.getString("popup_folders", "{}") ?: "{}") }.getOrDefault(JSONObject())
         return json.keys().asSequence().associateWith { key ->
@@ -150,7 +150,7 @@ class LauncherPrefs(context: Context) {
         e.apply()
     }
     fun resetTheme() {
-        p.edit().remove("theme_accent").remove("theme_text_tone").remove("theme_text_shadow").remove("theme_font").remove("theme_label_size").remove("theme_row_spacing").remove("theme_show_icons").remove("theme_icon_size").remove("theme_icon_mask").remove("theme_clock_style").remove("theme_clock_scale").remove("theme_clock_24h").remove("theme_clock_date").remove("theme_clock_battery").remove("theme_clock_alarm").apply()
+        p.edit().putFloat("wallpaper_dim", 0.30f).remove("theme_accent").remove("theme_text_tone").remove("theme_text_shadow").remove("theme_font").remove("theme_label_size").remove("theme_row_spacing").remove("theme_show_icons").remove("theme_icon_size").remove("theme_icon_mask").remove("theme_clock_style").remove("theme_clock_scale").remove("theme_clock_24h").remove("theme_clock_date").remove("theme_clock_battery").remove("theme_clock_alarm").apply()
     }
 
     fun exportJson(): String {
@@ -226,7 +226,7 @@ class LauncherPrefs(context: Context) {
             .putStringSet("hidden_apps", hiddenSet)
             .putString("custom_labels", labelsObject.toString())
             .putBoolean("auto_single_match", root.optBoolean("autoOpenSingleMatch", false))
-            .putFloat("wallpaper_dim", root.optDouble("wallpaperDim", 0.30).toFloat().coerceIn(0f, .8f))
+            .putFloat("wallpaper_dim", root.optDouble("wallpaperDim", 0.30).toFloat().coerceIn(0f, .85f))
             .putBoolean("drawer_grid", root.optBoolean("drawerGrid", false))
             .putBoolean("monochrome_white_icons", root.optBoolean("monochromeWhiteIcons", false))
             .putString("popup_folders", foldersObject.toString())
