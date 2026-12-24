@@ -369,8 +369,10 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                                     .padding(vertical = rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AppIconImage(app, repository, 27, monochromeIcons)
-                                Spacer(Modifier.width(16.dp))
+                                if (prefs.showAppIcons()) {
+                                    AppIconImage(app, repository, 27, monochromeIcons)
+                                    Spacer(Modifier.width(16.dp))
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text(labels[key] ?: app.label, color = primaryText, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont,
                                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1031,8 +1033,10 @@ private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRep
     val textColor = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
         .padding(vertical = when (prefs.rowSpacing()) { "compact" -> 4.dp; "relaxed" -> 12.dp; else -> 8.dp }, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppIconImage(app, repository, 42, monochrome)
-        Spacer(Modifier.width(13.dp))
+        if (prefs.showAppIcons()) {
+            AppIconImage(app, repository, 42, monochrome)
+            Spacer(Modifier.width(13.dp))
+        }
         Text(title, color = textColor, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1055,7 +1059,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
     val mask = prefs.iconMask()
     val iconShape = when (mask) {
         "circle" -> CircleShape
-        "squircle" -> RoundedCornerShape(28)
+        "squircle" -> RoundedCornerShape(28.dp)
         else -> RoundedCornerShape(14)
     }
     var icon by remember(app.packageName, app.activityName) {
