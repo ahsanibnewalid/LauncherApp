@@ -669,7 +669,8 @@ private fun HeaderWidgetPager(
         listOf("clock") + order.filter { it != "clock" && it in enabled && it in setOf("media", "utilities", "scratchpad", "android") }.distinct()
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageKeys.size })
-    val height = when (prefs.widgetHeight()) { "compact" -> 142.dp; "tall" -> 244.dp; else -> 190.dp }
+    val normalHeight = when (prefs.widgetHeight()) { "compact" -> 142.dp; "tall" -> 244.dp; else -> 190.dp }
+    val height = if (prefs.clockStyle() == "hidden" && pagerState.currentPage == 0) 36.dp else normalHeight
     val cardColor = Color.White.copy(alpha = prefs.widgetCardOpacity())
     Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().height(height), pageSpacing = 10.dp, key = { pageKeys[it] }) { page ->
@@ -1037,17 +1038,25 @@ private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRep
             AppIconImage(app, repository, 42, monochrome)
             Spacer(Modifier.width(13.dp))
         }
-        Text(title, color = textColor, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = textColor, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(shadow = when (prefs.textShadow()) {
+                "off" -> Shadow(Color.Transparent, Offset.Zero, 0f)
+                "strong" -> Shadow(Color.Black.copy(alpha = .9f), Offset(0f, 1.5f), 6f)
+                else -> Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1.5f), 3f)
+            }))
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: AppRepository, compact: Boolean, monochrome: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val prefs = remember { LauncherPrefs(LocalContext.current) }
+    val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)); else -> FontFamily.Default }
     Column(Modifier.width(if (compact) 66.dp else 78.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AppIconImage(app, repository, if (compact) 52 else 46, monochrome)
         Spacer(Modifier.height(5.dp))
-        Text(title, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White,
+            fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
