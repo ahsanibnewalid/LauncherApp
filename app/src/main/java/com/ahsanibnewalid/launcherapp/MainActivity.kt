@@ -412,7 +412,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         }
         AnimatedVisibility(visible = drawerOpen, modifier = Modifier.fillMaxSize()) {
             DrawerContent(
-                apps = filtered, repository = repository, query = query,
+                apps = filtered, prefs = prefs, repository = repository, query = query,
                 onQuery = { query = it },
                 onLaunch = ::launch,
                 onLongPress = { selected = it },
@@ -961,7 +961,7 @@ private fun rememberTopPullConnection(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerContent(
-    apps: List<LauncherAppInfo>, repository: AppRepository, query: String,
+    apps: List<LauncherAppInfo>, prefs: LauncherPrefs, repository: AppRepository, query: String,
     onQuery: (String) -> Unit, onLaunch: (LauncherAppInfo) -> Unit,
     onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
     grid: Boolean, monochromeIcons: Boolean, initialSection: String, onClose: () -> Unit
@@ -1004,7 +1004,7 @@ private fun DrawerContent(
             LazyColumn(
                 modifier = Modifier.fillMaxSize().nestedScroll(drawerTopPull),
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(when (prefs.rowSpacing()) { "compact" -> 0.dp; "relaxed" -> 9.dp; else -> 3.dp })
             ) {
                 items(apps, key = { it.packageName }, contentType = { "app_row" }) { app ->
                     val appClick = remember(app, onLaunch) { { onLaunch(app) } }
@@ -1014,6 +1014,7 @@ private fun DrawerContent(
                         labelOverrides[app.componentName.flattenToString()] ?: app.label,
                         repository,
                         monochromeIcons,
+                        prefs = prefs,
                         onClick = appClick,
                         onLongClick = appLongClick
                     )
@@ -1025,11 +1026,14 @@ private fun DrawerContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRepository, monochrome: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRepository, monochrome: Boolean, prefs: LauncherPrefs, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily.SansSerif; else -> FontFamily.Default }
+    val textColor = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        .padding(vertical = when (prefs.rowSpacing()) { "compact" -> 4.dp; "relaxed" -> 12.dp; else -> 8.dp }, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIconImage(app, repository, 42, monochrome)
         Spacer(Modifier.width(13.dp))
-        Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = textColor, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
