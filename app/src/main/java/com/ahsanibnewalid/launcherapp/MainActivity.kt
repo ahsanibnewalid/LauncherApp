@@ -130,12 +130,13 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     val haptics = LocalHapticFeedback.current
     val apps by repository.apps.collectAsState()
     val prefs = remember { LauncherPrefs(context) }
+    var refreshWidgetCounter by remember { mutableIntStateOf(0) }
     val widgetPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = widgetHostHelper.acceptPickerResult(result.resultCode, result.data)
         if (id == null && result.data != null) result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)?.takeIf { it >= 0 }?.let(widgetHostHelper::removeWidget)
+        else if (id != null) widgetHostHelper.configurationIntent(id)?.let { context.startActivity(it) }
         refreshWidgetCounter++
     }
-    var refreshWidgetCounter by remember { mutableIntStateOf(0) }
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -325,7 +326,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                         Text("Open the app drawer and long-press an app to pin it", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(6.dp))
                 Text("Swipe up for apps · Swipe down for notifications", color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp)
                 Spacer(Modifier.height(18.dp))
             }
@@ -388,7 +389,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         selected?.let { app ->
             AppActionsDialog(
                 app = app,
-                pinned = app.componentName.flattenToString() in prefs.pinned(),
+                pinned = app.componentName.flattenToString() in prefs.effectivePins(),
                 onDismiss = { selected = null },
                 onPin = { togglePin(app); selected = null },
                 onRename = { renameTarget = app; renameText = labels[app.componentName.flattenToString()] ?: app.label; selected = null },
@@ -524,6 +525,198 @@ private fun AlphabetIndexBar(
             Box(Modifier.align(Alignment.TopCenter).offset(y = y).offset(x = (-66).dp)
                 .clip(RoundedCornerShape(18.dp)).background(Color(0xE6262C37)).padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(entries[active], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeaderWidgetPager(
+    prefs: LauncherPrefs,
+    helper: WidgetHostHelper,
+    widgetCounter: Int,
+    onClock: () -> Unit,
+    onDate: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val enabled = prefs.enabledWidgetPages()
+    val order = prefs.widgetPageOrder()
+    val pageKeys = remember(enabled, order, widgetCounter) {
+        listOf("clock") + order.filter { it != "clock" && it in enabled && it in setOf("media", "utilities", "scratchpad", "android") }.distinct()
+    }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageKeys.size })
+    val height = when (prefs.widgetHeight()) { "compact" -> 142.dp; "tall" -> 244.dp; else -> 190.dp }
+    val cardColor = Color.White.copy(alpha = prefs.widgetCardOpacity())
+    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().height(height),
+            pageSpacing = 10.dp,
+            key = { pageKeys[it] }
+        ) { page ->
+            Box(
+                Modifier.fillMaxSize()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(cardColor)
+                    .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                    .padding(16.dp)
+            ) {
+                when (pageKeys[page]) {
+                    "clock" -> ClockWidget(
+                        onClock = onClock,
+                        onDate = onDate,
+                        modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart)
+                    )
+                    "media" -> MediaControllerWidget()
+                    "utilities" -> QuickUtilitiesWidget()
+                    "scratchpad" -> ScratchpadWidget(prefs)
+                    "android" -> AndroidWidgetsPage(helper, widgetCounter)
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            pageKeys.indices.forEach { index ->
+                Box(
+                    Modifier.padding(horizontal = 3.dp).size(if (pagerState.currentPage == index) 7.dp else 5.dp)
+                        .clip(CircleShape).background(Color.White.copy(alpha = if (pagerState.currentPage == index) .95f else .35f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaControllerWidget() {
+    val context = LocalContext.current
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val found = runCatching {
+                val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+                manager.getActiveSessions(ComponentName(context, LauncherNotificationService::class.java)).firstOrNull()
+            }.getOrNull()
+            controller = found
+            refresh++
+            delay(1800)
+        }
+    }
+    val active = controller
+    val title = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "No active media"
+    val artist = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+    val playing = active?.playbackState?.state == PlaybackState.STATE_PLAYING
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        Text("NOW PLAYING", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(artist.ifBlank { "Connect a media session" }, color = Color.White.copy(alpha = .65f), fontSize = 12.sp, maxLines = 1)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("◀", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { runCatching { active?.transportControls?.skipToPrevious() } })
+            Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable {
+                runCatching { if (playing) active?.transportControls?.pause() else active?.transportControls?.play() }
+            })
+            Text("▶|", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { runCatching { active?.transportControls?.skipToNext() } })
+        }
+    }
+}
+
+@Composable
+private fun QuickUtilitiesWidget() {
+    val context = LocalContext.current
+    val camera = remember { context.getSystemService(Context.CAMERA_SERVICE) as CameraManager }
+    var torchOn by remember { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val id = runCatching { camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull()
+            if (id != null) runCatching { camera.setTorchMode(id, !torchOn); torchOn = !torchOn }
+        }
+    }
+    val memory = remember {
+        val info = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val used = ((info.totalMem - info.availMem).coerceAtLeast(0) / (1024L * 1024L))
+        val total = info.totalMem / (1024L * 1024L)
+        "$used / $total MB RAM"
+    }
+    val storage = remember {
+        val stat = StatFs(android.os.Environment.getDataDirectory().absolutePath)
+        val total = stat.totalBytes / (1024L * 1024L * 1024L)
+        val free = stat.availableBytes / (1024L * 1024L * 1024L)
+        (total - free).coerceAtLeast(0).toString() + " / " + total + " GB storage"
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        Text("QUICK UTILITIES", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(9.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            UtilityAction("Flashlight", if (torchOn) "On" else "Off", Modifier.weight(1f)) {
+                if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    val id = runCatching { camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull()
+                    if (id != null) runCatching { camera.setTorchMode(id, !torchOn); torchOn = !torchOn }
+                } else cameraPermission.launch(android.Manifest.permission.CAMERA)
+            }
+            UtilityAction("Wi-Fi", "Settings", Modifier.weight(1f)) { runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } }
+            UtilityAction("Bluetooth", "Settings", Modifier.weight(1f)) { runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(memory, color = Color.White.copy(alpha = .82f), fontSize = 11.sp)
+        Text(storage, color = Color.White.copy(alpha = .62f), fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun UtilityAction(title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .09f))
+        .clickable(onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(subtitle, color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun ScratchpadWidget(prefs: LauncherPrefs) {
+    val tasks = remember(prefs) { mutableStateListOf<String>().apply { addAll(prefs.scratchpadItems()) } }
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Text("SCRATCHPAD", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                singleLine = true, placeholder = { Text("Add a quick task", fontSize = 12.sp) })
+            TextButton(onClick = {
+                val value = draft.trim()
+                if (value.isNotEmpty() && tasks.size < 30) {
+                    tasks.add(value); prefs.setScratchpadItems(tasks.toList()); draft = ""
+                }
+            }) { Text("Add") }
+        }
+        tasks.take(3).forEachIndexed { index, task ->
+            Row(Modifier.fillMaxWidth().clickable {
+                tasks.removeAt(index); prefs.setScratchpadItems(tasks.toList())
+            }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("•", color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(task, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (tasks.isEmpty()) Text("Your quick notes stay on this device.", color = Color.White.copy(alpha = .5f), fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AndroidWidgetsPage(helper: WidgetHostHelper, widgetCounter: Int) {
+    val ids = remember(widgetCounter) { helper.widgetIds() }
+    if (ids.isEmpty()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            Text("ANDROID WIDGETS", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text("Add third-party widgets from Launcher Settings.", color = Color.White, fontSize = 14.sp)
+        }
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(ids, key = { it }) { id ->
+                HostedAndroidWidget(helper, id, Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 230.dp))
             }
         }
     }
