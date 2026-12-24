@@ -83,7 +83,7 @@ class LauncherPrefs(context: Context) {
     }
     fun autoOpenSingleMatch(): Boolean = p.getBoolean("auto_single_match", false)
     fun setAutoOpenSingleMatch(value: Boolean) { p.edit().putBoolean("auto_single_match", value).apply() }
-    fun dim(): Float = p.getFloat("wallpaper_dim", 0.30f).coerceIn(0f, .8f)
+    fun dim(): Float = p.getFloat("wallpaper_dim", 0.30f).coerceIn(0f, .85f)
     fun setDim(value: Float) { p.edit().putFloat("wallpaper_dim", value.coerceIn(0f, .8f)).apply() }
     fun popupFolders(): Map<String, List<String>> {
         val json = runCatching { JSONObject(p.getString("popup_folders", "{}") ?: "{}") }.getOrDefault(JSONObject())
