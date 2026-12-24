@@ -123,8 +123,8 @@ private fun LauncherScreen(repository: AppRepository) {
     var folderSelection by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingSection by remember { mutableStateOf("") }
     val notificationPreviews by LauncherNotificationService.previews.collectAsState()
-    val popupFolders = remember(refreshVersion) { prefs.popupFolders() }
     var refreshVersion by remember { mutableIntStateOf(0) }
+    val popupFolders = remember(refreshVersion) { prefs.popupFolders() }
     val pinned = remember(refreshVersion) { prefs.pinned() }
     val hidden = remember(refreshVersion) { prefs.hidden() }
     val labels = remember(refreshVersion) { prefs.labels() }
@@ -496,7 +496,6 @@ private fun openCalendar(context: Context) {
     catch (_: Exception) { Toast.makeText(context, "No Calendar app found", Toast.LENGTH_SHORT).show() }
 }
 
-@Composable
 @Composable
 private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
