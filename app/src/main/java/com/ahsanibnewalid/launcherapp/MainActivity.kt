@@ -71,9 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import com.ahsanibnewalid.launcherapp.data.AppRepository
 import com.ahsanibnewalid.launcherapp.data.LauncherAppInfo
 import kotlinx.coroutines.Dispatchers
