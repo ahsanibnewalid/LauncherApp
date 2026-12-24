@@ -568,6 +568,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 onRename = { renameTarget = app; renameText = labels[app.componentName.flattenToString()] ?: app.label; selected = null },
                 onHide = { hideApp(app); selected = null },
                 onInfo = { openAppInfo(app); selected = null },
+                canUninstall = DeepIntegrationEngine.isRemovable(context, app.packageName),
                 onUninstall = { if (DeepIntegrationEngine.isRemovable(context, app.packageName)) uninstall(app); selected = null },
                 onEditFolder = {
                     folderSelection = prefs.popupFolders()[app.componentName.flattenToString()]?.toSet() ?: emptySet()
@@ -681,7 +682,7 @@ private fun AlphabetIndexBar(
             .sortedBy { it.label.lowercase(Locale.getDefault()) } else emptyList()
     }
     BoxWithConstraints(
-        modifier = modifier.width(32.dp).fillMaxHeight().pointerInput(entries, apps) {
+        modifier = modifier.width(48.dp).fillMaxHeight().pointerInput(entries, apps) {
             var dragX = 0f
             fun update(y: Float) {
                 val next = ((y / size.height.coerceAtLeast(1) * entries.size).toInt()).coerceIn(0, entries.lastIndex)
@@ -724,7 +725,7 @@ private fun AlphabetIndexBar(
                 val wave = if (active < 0) 0f else 48f * exp(-(distance * distance) / (2f * 2.1f * 2.1f))
                 val offset by animateDpAsState(targetValue = (-wave).dp, label = "wide-alphabet-wave")
                 Text(entry, color = if (index == active) accent else textColor.copy(alpha = .72f),
-                    fontSize = when (distance) { 0 -> 18.sp; 1 -> 14.sp; 2 -> 12.sp; else -> 10.sp },
+                    fontSize = if (distance == 0) 18.sp else 13.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(x = offset))
             }
         }
@@ -1219,7 +1220,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
 
 @Composable
 private fun AppActionsDialog(
-    app: LauncherAppInfo, pinned: Boolean, onDismiss: () -> Unit,
+    app: LauncherAppInfo, pinned: Boolean, canUninstall: Boolean, onDismiss: () -> Unit,
     onPin: () -> Unit, onRename: () -> Unit, onHide: () -> Unit,
     onInfo: () -> Unit, onUninstall: () -> Unit, onEditFolder: () -> Unit
 ) {
@@ -1233,7 +1234,7 @@ private fun AppActionsDialog(
                 TextButton(onClick = onEditFolder, modifier = Modifier.fillMaxWidth()) { Text("Edit Pop-Up Folder") }
                 TextButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text("Hide app") }
                 TextButton(onClick = onInfo, modifier = Modifier.fillMaxWidth()) { Text("App info") }
-                TextButton(onClick = onUninstall, modifier = Modifier.fillMaxWidth()) { Text("Uninstall") }
+                if (canUninstall) TextButton(onClick = onUninstall, modifier = Modifier.fillMaxWidth()) { Text("Uninstall") }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
