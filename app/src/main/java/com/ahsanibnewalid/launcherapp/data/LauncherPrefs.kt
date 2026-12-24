@@ -155,7 +155,7 @@ class LauncherPrefs(context: Context) {
 
     fun exportJson(): String {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("pinned", JSONArray(pinned()))
         root.put("mood", mood().name)
         root.put("moodPins", JSONObject().apply { Mood.values().forEach { put(it.key, JSONArray(moodPins(it))) } })
