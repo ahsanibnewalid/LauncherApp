@@ -245,6 +245,7 @@ private fun LauncherScreen(repository: AppRepository) {
                 onQuery = { query = it },
                 onLaunch = ::launch,
                 onLongPress = { selected = it },
+                labelOverrides = labels,
                 grid = prefs.grid(),
                 onClose = ::closeDrawer
             )
@@ -326,7 +327,8 @@ private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit) {
 private fun DrawerContent(
     apps: List<LauncherAppInfo>, repository: AppRepository, query: String,
     onQuery: (String) -> Unit, onLaunch: (LauncherAppInfo) -> Unit,
-    onLongPress: (LauncherAppInfo) -> Unit, grid: Boolean, onClose: () -> Unit
+    onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
+    grid: Boolean, onClose: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -351,13 +353,13 @@ private fun DrawerContent(
         else if (grid) {
             LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 gridItems(apps, key = { it.componentName.flattenToString() }) { app ->
-                    LauncherAppTile(app, app.label, repository, compact = false, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                    LauncherAppTile(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, compact = false, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(apps, key = { it.componentName.flattenToString() }) { app ->
-                    DrawerAppRow(app, repository, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                    DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
             }
         }
@@ -366,11 +368,11 @@ private fun DrawerContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerAppRow(app: LauncherAppInfo, repository: AppRepository, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRepository, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIconImage(app, repository, 42)
         Spacer(Modifier.width(13.dp))
-        Text(app.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
