@@ -40,7 +40,7 @@ class WidgetHostHelper(context: Context) {
 
     fun widgetIds(): List<Int> =
         preferences.getStringSet(KEY_WIDGET_IDS, emptySet()).orEmpty()
-            .mapNotNull(String::toIntOrNull)
+            .mapNotNull { it.toIntOrNull() }
             .filter { manager.getAppWidgetInfo(it) != null }
 
     fun rememberWidget(widgetId: Int) {
