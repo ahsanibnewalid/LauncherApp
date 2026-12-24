@@ -323,7 +323,70 @@ private fun LauncherScreen(repository: AppRepository) {
                 onRename = { renameTarget = app; renameText = labels[app.componentName.flattenToString()] ?: app.label; selected = null },
                 onHide = { hideApp(app); selected = null },
                 onInfo = { openAppInfo(app); selected = null },
-                onUninstall = { uninstall(app); selected = null }
+                onUninstall = { uninstall(app); selected = null },
+                onEditFolder = {
+                    folderSelection = prefs.popupFolders()[app.componentName.flattenToString()]?.toSet() ?: emptySet()
+                    folderEditorTarget = app
+                    selected = null
+                }
+            )
+        }
+        popupTarget?.let { favorite ->
+            val folderApps = (popupFolders[favorite.componentName.flattenToString()] ?: emptyList()).mapNotNull { appMap[it] }
+            Dialog(onDismissRequest = { popupTarget = null }) {
+                Surface(shape = RoundedCornerShape(22.dp), color = Color(0xF21B2029), tonalElevation = 8.dp) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Text(labels[favorite.componentName.flattenToString()] ?: favorite.label, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        if (folderApps.isEmpty()) Text("No apps in this folder yet. Long-press the favorite and choose Edit Pop-Up Folder.", color = Color.White.copy(alpha = .65f), fontSize = 13.sp)
+                        folderApps.forEach { child ->
+                            Row(Modifier.fillMaxWidth().clickable { popupTarget = null; launch(child) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIconImage(child, repository, 30, monochromeIcons)
+                                Spacer(Modifier.width(12.dp))
+                                Text(labels[child.componentName.flattenToString()] ?: child.label, color = Color.White)
+                            }
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                        TextButton(onClick = { popupTarget = null; openAppInfo(favorite) }) { Text("App Info") }
+                        TextButton(onClick = { popupTarget = null; renameTarget = favorite; renameText = labels[favorite.componentName.flattenToString()] ?: favorite.label }) { Text("Rename") }
+                        TextButton(onClick = { popupTarget = null; hideApp(favorite) }) { Text("Hide") }
+                        TextButton(onClick = { popupTarget = null; togglePin(favorite) }) { Text("Unpin") }
+                        TextButton(onClick = {
+                            folderSelection = prefs.popupFolders()[favorite.componentName.flattenToString()]?.toSet() ?: emptySet()
+                            folderEditorTarget = favorite
+                            popupTarget = null
+                        }) { Text("Edit Pop-Up Folder") }
+                    }
+                }
+            }
+        }
+        folderEditorTarget?.let { favorite ->
+            AlertDialog(
+                onDismissRequest = { folderEditorTarget = null },
+                title = { Text("Edit Pop-Up Folder") },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(apps.filterNot { it.componentName == favorite.componentName }, key = { it.componentName.flattenToString() }) { child ->
+                            val childKey = child.componentName.flattenToString()
+                            Row(Modifier.fillMaxWidth().clickable {
+                                folderSelection = if (childKey in folderSelection) folderSelection - childKey else folderSelection + childKey
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = childKey in folderSelection, onCheckedChange = {
+                                    folderSelection = if (it) folderSelection + childKey else folderSelection - childKey
+                                })
+                                Text(child.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        prefs.setPopupFolder(favorite.componentName.flattenToString(), folderSelection.toList())
+                        folderEditorTarget = null
+                        refreshPrefs()
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { folderEditorTarget = null }) { Text("Cancel") } }
             )
         }
         renameTarget?.let { app ->
@@ -467,7 +530,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
 private fun AppActionsDialog(
     app: LauncherAppInfo, pinned: Boolean, onDismiss: () -> Unit,
     onPin: () -> Unit, onRename: () -> Unit, onHide: () -> Unit,
-    onInfo: () -> Unit, onUninstall: () -> Unit
+    onInfo: () -> Unit, onUninstall: () -> Unit, onEditFolder: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -476,6 +539,7 @@ private fun AppActionsDialog(
             Column {
                 TextButton(onClick = onPin, modifier = Modifier.fillMaxWidth()) { Text(if (pinned) "Unpin from home" else "Pin to home") }
                 TextButton(onClick = onRename, modifier = Modifier.fillMaxWidth()) { Text("Rename app") }
+                TextButton(onClick = onEditFolder, modifier = Modifier.fillMaxWidth()) { Text("Edit Pop-Up Folder") }
                 TextButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text("Hide app") }
                 TextButton(onClick = onInfo, modifier = Modifier.fillMaxWidth()) { Text("App info") }
                 TextButton(onClick = onUninstall, modifier = Modifier.fillMaxWidth()) { Text("Uninstall") }
