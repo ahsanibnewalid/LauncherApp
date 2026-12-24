@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -13,7 +14,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="LauncherApp"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.LauncherApp">
 
@@ -32,7 +33,7 @@
         </activity>
         <service
             android:name=".LauncherNotificationService"
-            android:label="LauncherApp notification previews"
+            android:label="@string/notification_service_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -41,7 +42,7 @@
         </service>
         <service
             android:name=".LockScreenAccessibilityService"
-            android:label="LauncherApp gestures"
+            android:label="@string/gesture_service_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
