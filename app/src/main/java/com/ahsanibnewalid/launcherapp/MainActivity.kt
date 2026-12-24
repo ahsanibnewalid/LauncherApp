@@ -293,6 +293,8 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 ) {
                     items(favorites, key = { it.packageName }, contentType = { "app_item" }) { app ->
                         val key = app.componentName.flattenToString()
+                        val favoriteClick = remember(app) { { launch(app) } }
+                        val favoriteLongClick = remember(app) { { selected = app } }
                         val preview = if (prefs.notificationPreviews()) notificationPreviews[app.packageName] else null
                         Column {
                             Row(
@@ -311,7 +313,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                                             onDragCancel = { drag = 0f }
                                         )
                                     }
-                                    .combinedClickable(onClick = { launch(app) }, onLongClick = { selected = app })
+                                    .combinedClickable(onClick = favoriteClick, onLongClick = favoriteLongClick)
                                     .padding(vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -449,9 +451,10 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(apps.filterNot { it.componentName == favorite.componentName }, key = { it.packageName }, contentType = { "app_item" }) { child ->
                             val childKey = child.componentName.flattenToString()
-                            Row(Modifier.fillMaxWidth().clickable {
-                                folderSelection = if (childKey in folderSelection) folderSelection - childKey else folderSelection + childKey
-                            }, verticalAlignment = Alignment.CenterVertically) {
+                            val toggleChild = remember(childKey) {
+                                { folderSelection = if (childKey in folderSelection) folderSelection - childKey else folderSelection + childKey }
+                            }
+                            Row(Modifier.fillMaxWidth().clickable(onClick = toggleChild), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = childKey in folderSelection, onCheckedChange = {
                                     folderSelection = if (it) folderSelection + childKey else folderSelection - childKey
                                 })
@@ -576,7 +579,8 @@ private fun AlphabetIndexBar(
                     color = Color(0xE91B2029), tonalElevation = 6.dp) {
                     LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
                         items(suggestions, key = { it.packageName }, contentType = { "app_item" }) { app ->
-                            Row(Modifier.fillMaxWidth().clickable { onLaunch(app) }.padding(vertical = 5.dp),
+                            val launchSuggestion = remember(app, onLaunch) { { onLaunch(app) } }
+                            Row(Modifier.fillMaxWidth().clickable(onClick = launchSuggestion).padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 AppIconImage(app, repository, 25, monochrome)
                                 Spacer(Modifier.width(9.dp))
@@ -866,7 +870,16 @@ private fun DrawerContent(
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(apps, key = { it.packageName }, contentType = { "app_item" }) { app ->
-                    DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, monochromeIcons, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                    val appClick = remember(app, onLaunch) { { onLaunch(app) } }
+                    val appLongClick = remember(app, onLongPress) { { onLongPress(app) } }
+                    DrawerAppRow(
+                        app,
+                        labelOverrides[app.componentName.flattenToString()] ?: app.label,
+                        repository,
+                        monochromeIcons,
+                        onClick = appClick,
+                        onLongClick = appLongClick
+                    )
                 }
             }
         }
