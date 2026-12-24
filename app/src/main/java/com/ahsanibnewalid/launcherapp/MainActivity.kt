@@ -138,8 +138,8 @@ private fun LauncherScreen(repository: AppRepository) {
         val key = app.componentName.flattenToString()
         val list = prefs.pinned().toMutableList()
         if (key in list) list.remove(key)
-        else if (list.size < 5) list.add(key)
-        else Toast.makeText(context, "Maximum five pinned apps", Toast.LENGTH_SHORT).show()
+        else if (list.size < 7) list.add(key)
+        else Toast.makeText(context, "Maximum seven pinned apps", Toast.LENGTH_SHORT).show()
         prefs.setPinned(list); refreshPrefs()
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
