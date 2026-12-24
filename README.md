@@ -1,4 +1,4 @@
-# LauncherApp
+# ORP Launcher
 
 A lightweight Android HOME launcher built with Kotlin, Jetpack Compose and Material 3.
 
@@ -33,3 +33,11 @@ Install the APK on the device. On Samsung One UI, open **Settings > Apps > Choos
 - Test on the target Samsung device before using as the everyday launcher.
 - System bar appearance and wallpaper transparency may vary by One UI version.
 - A signed release APK requires a keystore. Keep the keystore and passwords private and outside this repository.
+
+
+## Identity
+
+- App name: **ORP Launcher**
+- Package: `com.ahsanibnewalid.launcherapp`
+- App icon: `app/src/main/res/drawable/orp_launcher_icon.xml`
+- The icon and label are bundled into the APK; changing GitHub source does not update already-installed devices without an APK update.
