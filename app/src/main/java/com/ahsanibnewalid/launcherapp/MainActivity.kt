@@ -15,6 +15,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -59,6 +60,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +80,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +116,14 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         repository = AppRepository(applicationContext).also { it.start() }
         widgetHostHelper = WidgetHostHelper(applicationContext)
-        setContent { MaterialTheme { LauncherScreen(repository, widgetHostHelper) } }
+        setContent {
+            val themePrefs = remember { LauncherPrefs(applicationContext) }
+            var themeRevision by remember { mutableIntStateOf(0) }
+            val scheme = remember(themeRevision) { launcherColorScheme(applicationContext, themePrefs) }
+            MaterialTheme(colorScheme = scheme) {
+                LauncherScreen(repository, widgetHostHelper, onThemeChanged = { themeRevision++ })
+            }
+        }
     }
     override fun onStart() { super.onStart(); if (::widgetHostHelper.isInitialized) widgetHostHelper.startListening() }
     override fun onStop() { if (::widgetHostHelper.isInitialized) widgetHostHelper.stopListening(); super.onStop() }
@@ -124,13 +135,19 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHostHelper) {
+private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHostHelper, onThemeChanged: () -> Unit) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
     val apps by repository.apps.collectAsState()
     val prefs = remember { LauncherPrefs(context) }
+    val accentColor = MaterialTheme.colorScheme.primary
+    val primaryText = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
+    val secondaryText = primaryText.copy(alpha = .68f)
+    val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily.SansSerif; else -> FontFamily.Default }
+    val shadowBlur = when (prefs.textShadow()) { "off" -> 0f; "strong" -> 6f; else -> 3f }
+    val rowVerticalPadding = when (prefs.rowSpacing()) { "compact" -> 6.dp; "relaxed" -> 16.dp; else -> 11.dp }
     var refreshWidgetCounter by remember { mutableIntStateOf(0) }
     val widgetPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = widgetHostHelper.acceptPickerResult(result.resultCode, result.data)
@@ -391,7 +408,8 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 onAddWidget = {
                     val id = widgetHostHelper.allocateWidgetId()
                     widgetPicker.launch(widgetHostHelper.pickerIntent(id))
-                }
+                },
+                onThemeChanged = onThemeChanged
             )
         }
         if (selectedMoodDialog) {
