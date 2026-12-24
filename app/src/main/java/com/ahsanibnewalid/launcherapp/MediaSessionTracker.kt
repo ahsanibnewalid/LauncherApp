@@ -95,7 +95,7 @@ class MediaSessionTracker(context: Context) {
             val state = it.playbackState?.state
             state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED ||
                 state == PlaybackState.STATE_BUFFERING
-        } ?: controllers.firstOrNull()
+        }
         if (selected?.sessionToken != activeController?.sessionToken) {
             activeController?.unregisterCallback(controllerCallback)
             activeController = selected
