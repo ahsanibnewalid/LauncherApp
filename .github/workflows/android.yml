@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main", "feature/theme-layout-engine", "feature/release-signing" ]
+    branches: [ "main", "feature/theme-layout-engine", "feature/release-signing", "feature/ota-updater-swipe-drawer" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -12,11 +12,13 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -81,3 +83,29 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download signed release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: LauncherApp-release-signed
+          path: release-assets
+      - name: Publish GitHub release for in-app updates
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: launcher-v${{ github.run_number }}
+          name: LauncherApp 1.0.${{ github.run_number }}
+          body: |
+            Automated signed LauncherApp release.
+
+            Install this update from LauncherApp's in-app update prompt. Android will ask for installation approval when required.
+          files: release-assets/*.apk
+          make_latest: true

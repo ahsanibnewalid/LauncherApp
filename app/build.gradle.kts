@@ -20,8 +20,8 @@ android {
         applicationId = "com.ahsanibnewalid.launcherapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        versionName = "1.0.$versionCode"
     }
 
     signingConfigs {

@@ -74,6 +74,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -202,6 +205,11 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     val monochromeIcons = remember(refreshVersion) { prefs.monochromeIcons() }
     var lastAutoLaunch by remember { mutableStateOf("") }
     var selectedMoodDialog by remember { mutableStateOf(false) }
+    var updateAvailable by remember { mutableStateOf<LauncherRelease?>(null) }
+    var updateDownloadId by remember { mutableStateOf<Long?>(null) }
+    var updateProgress by remember { mutableIntStateOf(0) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var updateCheckRequest by remember { mutableIntStateOf(0) }
 
     fun refreshPrefs() { refreshVersion++ }
     fun closeDrawer() {
@@ -249,6 +257,43 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     }
 
     BackHandler(enabled = true) { if (drawerOpen) closeDrawer() }
+    LaunchedEffect(Unit) {
+        updateAvailable = runCatching { LauncherUpdater.checkLatest(context) }.getOrNull()
+    }
+    LaunchedEffect(updateCheckRequest) {
+        if (updateCheckRequest > 0) {
+            updateError = null
+            updateAvailable = runCatching { LauncherUpdater.checkLatest(context, force = true) }
+                .onFailure { updateError = "Unable to check for updates. Check your internet connection." }
+                .getOrNull()
+            if (updateAvailable == null && updateError == null) updateError = "You're already using the latest version."
+        }
+    }
+    LaunchedEffect(updateDownloadId) {
+        val id = updateDownloadId ?: return@LaunchedEffect
+        while (true) {
+            val status = LauncherUpdater.downloadStatus(context, id)
+            if (status == null) {
+                updateError = "Download could not be found. Please try again."
+                updateDownloadId = null
+                break
+            }
+            updateProgress = status.second
+            when (status.first) {
+                android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                    updateDownloadId = null
+                    LauncherUpdater.install(context, id)
+                    break
+                }
+                android.app.DownloadManager.STATUS_FAILED -> {
+                    updateError = "Download failed. Please try again."
+                    updateDownloadId = null
+                    break
+                }
+            }
+            delay(700)
+        }
+    }
     LaunchedEffect(apps) {
         if (apps.isNotEmpty()) {
             val installed = apps.mapTo(mutableSetOf()) { it.componentName.flattenToString() }
@@ -283,7 +328,31 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         } else lastAutoLaunch = ""
     }
 
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .pointerInput(drawerOpen) {
+                if (!drawerOpen) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                        var totalY = 0f
+                        var totalX = 0f
+                        var ended = false
+                        while (!ended) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val delta = change.position - change.previousPosition
+                            totalY += delta.y
+                            totalX += delta.x
+                            ended = !change.pressed
+                        }
+                        val density = this@pointerInput
+                        if (totalY < -density.size.height * 0.12f && kotlin.math.abs(totalY) > kotlin.math.abs(totalX) * 1.15f) {
+                            drawerOpen = true
+                        }
+                    }
+                }
+            }
+    ) {
         if (!drawerOpen) {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(top = 18.dp),
@@ -391,6 +460,8 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("Swipe up for apps · Swipe down for notifications", color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp)
+                Text("Check for updates", color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), fontSize = 11.sp,
+                    modifier = Modifier.clickable { updateCheckRequest++ }.padding(top = 7.dp))
                 Spacer(Modifier.height(18.dp))
             }
         }
@@ -424,6 +495,39 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 monochromeIcons = monochromeIcons,
                 initialSection = pendingSection,
                 onClose = { pendingSection = ""; closeDrawer() }
+            )
+        }
+        if (updateAvailable != null || updateDownloadId != null || updateError != null) {
+            AlertDialog(
+                onDismissRequest = { if (updateDownloadId == null) { updateAvailable = null; updateError = null } },
+                title = { Text(if (updateDownloadId != null) "Downloading update" else if (updateAvailable != null) "Update available" else "LauncherApp updates") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        updateAvailable?.let { release ->
+                            Text("Version ${release.versionName} is ready to install.")
+                            if (release.notes.isNotBlank()) Text(release.notes, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (updateDownloadId != null) {
+                            LinearProgressIndicator(progress = { updateProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                            Text("$updateProgress% downloaded")
+                        }
+                        updateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    if (updateDownloadId == null && updateAvailable != null) {
+                        TextButton(onClick = {
+                            updateError = null
+                            updateDownloadId = runCatching { LauncherUpdater.enqueueDownload(context, updateAvailable!!) }
+                                .onFailure { updateError = "Unable to start the download." }.getOrNull()
+                        }) { Text("Download and install") }
+                    } else if (updateDownloadId == null) {
+                        TextButton(onClick = { updateError = null; updateCheckRequest++ }) { Text("Check again") }
+                    }
+                },
+                dismissButton = {
+                    if (updateDownloadId == null) TextButton(onClick = { updateAvailable = null; updateError = null }) { Text("Later") }
+                }
             )
         }
         if (settingsOpen) {
