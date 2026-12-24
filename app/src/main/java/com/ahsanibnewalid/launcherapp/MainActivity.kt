@@ -1078,9 +1078,22 @@ private fun DrawerContent(
     onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
     grid: Boolean, monochromeIcons: Boolean, initialSection: String, onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
+    var contactMatches by remember { mutableStateOf<List<ContactMatch>>(emptyList()) }
+    var commandOutput by remember { mutableStateOf<String?>(null) }
+    val commandMode = query.startsWith("/") || query.startsWith(">") || query.startsWith("$ ") || query.startsWith("! ")
+    val contactPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && query.isNotBlank()) contactMatches = runCatching { DeepIntegrationEngine.searchContacts(context, query) }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(query) {
+        commandOutput = null
+        if (query.isNotBlank() && !commandMode && ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            contactMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DeepIntegrationEngine.searchContacts(context, query) }.getOrDefault(emptyList()) }
+        } else contactMatches = emptyList()
+    }
     LaunchedEffect(Unit) { delay(180); focusRequester.requestFocus(); keyboard?.show() }
     LaunchedEffect(initialSection, apps) {
         if (initialSection.isNotBlank()) {
