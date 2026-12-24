@@ -27,7 +27,8 @@ fun LauncherSettingsSheet(
     onUnhide: (String) -> Unit,
     onClose: () -> Unit,
     onRequestAccessibility: () -> Unit,
-    onAddWidget: () -> Unit = {}
+    onAddWidget: () -> Unit = {},
+    onThemeChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var autoMatch by remember { mutableStateOf(prefs.autoOpenSingleMatch()) }
@@ -47,6 +48,21 @@ fun LauncherSettingsSheet(
     var order by remember { mutableStateOf(prefs.widgetPageOrder()) }
     var height by remember { mutableStateOf(prefs.widgetHeight()) }
     var opacity by remember { mutableFloatStateOf(prefs.widgetCardOpacity()) }
+    var accent by remember { mutableStateOf(prefs.accentPreset()) }
+    var textTone by remember { mutableStateOf(prefs.textTone()) }
+    var textShadow by remember { mutableStateOf(prefs.textShadow()) }
+    var fontStyle by remember { mutableStateOf(prefs.fontStyle()) }
+    var labelSize by remember { mutableFloatStateOf(prefs.appLabelSize()) }
+    var rowSpacing by remember { mutableStateOf(prefs.rowSpacing()) }
+    var showIcons by remember { mutableStateOf(prefs.showAppIcons()) }
+    var iconSize by remember { mutableFloatStateOf(prefs.iconSize()) }
+    var iconMask by remember { mutableStateOf(prefs.iconMask()) }
+    var clockStyle by remember { mutableStateOf(prefs.clockStyle()) }
+    var clockScale by remember { mutableStateOf(prefs.clockScale()) }
+    var clock24h by remember { mutableStateOf(prefs.use24HourClock()) }
+    var clockDate by remember { mutableStateOf(prefs.showClockDate()) }
+    var clockBattery by remember { mutableStateOf(prefs.showClockBattery()) }
+    var clockAlarm by remember { mutableStateOf(prefs.showClockAlarm()) }
     val labels = remember(appComponents) { appComponents }
     val pageLabels = listOf("media" to "Media controller", "utilities" to "Quick utilities", "scratchpad" to "Scratchpad / Todo", "android" to "Android widgets")
 
