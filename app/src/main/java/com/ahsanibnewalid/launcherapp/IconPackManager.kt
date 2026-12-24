@@ -13,10 +13,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Small, process-local launcher icon cache.
+ * Asynchronous launcher-icon loader.
  *
- * PackageManager icon lookup, drawable rasterization and scaling all happen on
- * Dispatchers.IO. Compose callers should only use peek() during composition.
+ * PackageManager access, drawable rasterization and ImageBitmap conversion all
+ * run on Dispatchers.IO. UI code should call peek() during composition and load()
+ * from a LaunchedEffect; never resolve an icon from inside a LazyColumn item.
  */
 object IconPackManager {
     private const val ICON_SIZE_PX = 96
@@ -28,12 +29,15 @@ object IconPackManager {
     }
 
     private fun cacheKey(app: LauncherAppInfo): String =
-        app.packageName + "/" + app.activityName
+        "${app.packageName}/${app.activityName}"
 
-    /** Fast, non-blocking cache lookup. Never loads an icon from PackageManager. */
+    /** Non-blocking cache-only lookup. This method never accesses PackageManager. */
     fun peek(app: LauncherAppInfo): ImageBitmap? = cache.get(cacheKey(app))
 
-    /** Loads, rasterizes and resizes an app icon off the main thread. */
+    /**
+     * Resolve and rasterize an app icon off the main thread.
+     * Concurrent misses may perform duplicate work, but cache access remains safe.
+     */
     suspend fun load(context: Context, app: LauncherAppInfo): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val key = cacheKey(app)
@@ -41,41 +45,50 @@ object IconPackManager {
 
             val packageManager = context.applicationContext.packageManager
             val drawable = runCatching {
-                packageManager.getActivityIcon(ComponentName(app.packageName, app.activityName))
+                packageManager.getActivityIcon(
+                    ComponentName(app.packageName, app.activityName)
+                )
             }.recoverCatching {
                 packageManager.getApplicationIcon(app.packageName)
             }.getOrNull() ?: return@withContext null
 
             val bitmap = runCatching { rasterize(drawable) }.getOrNull()
                 ?: return@withContext null
-            val image = bitmap.asImageBitmap()
-            cache.put(key, image)
-            image
+            val imageBitmap = bitmap.asImageBitmap()
+            cache.put(key, imageBitmap)
+            imageBitmap
         }
 
-    /** Removes stale icons after package changes or an icon-pack refresh. */
+    /** Clear all cached icons, or only entries belonging to one package. */
     fun invalidate(packageName: String? = null) {
         if (packageName == null) {
             cache.evictAll()
             return
         }
-        val snapshot = synchronized(cache) {
-            (0 until cache.snapshot().size).map { cache.snapshot().keys.elementAt(it) }
-        }
-        snapshot.filter { it.startsWith("$packageName/") }.forEach(cache::remove)
+
+        cache.snapshot().keys
+            .filter { it.startsWith("$packageName/") }
+            .forEach(cache::remove)
     }
 
+    /** Draws the source drawable into a fixed 96x96 ARGB bitmap. */
     private fun rasterize(source: Drawable): Bitmap {
-        val output = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+        val output = Bitmap.createBitmap(
+            ICON_SIZE_PX,
+            ICON_SIZE_PX,
+            Bitmap.Config.ARGB_8888
+        )
         val canvas = Canvas(output)
         val drawable = source.mutate()
         val previousBounds = drawable.bounds
+
         try {
             drawable.setBounds(0, 0, ICON_SIZE_PX, ICON_SIZE_PX)
             drawable.draw(canvas)
         } finally {
             drawable.bounds = previousBounds
         }
+
         return output
     }
 }
