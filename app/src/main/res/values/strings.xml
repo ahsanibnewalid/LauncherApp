@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_lock_description">Allows LauncherApp to lock the screen and open the notification shade when you use its home-screen gestures.</string>
+</resources>
