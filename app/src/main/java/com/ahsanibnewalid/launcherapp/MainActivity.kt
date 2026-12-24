@@ -1054,8 +1054,10 @@ private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: App
     val prefs = remember(context) { LauncherPrefs(context) }
     val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)); else -> FontFamily.Default }
     Column(Modifier.width(if (compact) 66.dp else 78.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppIconImage(app, repository, if (compact) 52 else 46, monochrome)
-        Spacer(Modifier.height(5.dp))
+        if (prefs.showAppIcons()) {
+            AppIconImage(app, repository, if (compact) 52 else 46, monochrome)
+            Spacer(Modifier.height(5.dp))
+        }
         Text(title, color = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White,
             fontSize = prefs.appLabelSize().sp, fontFamily = labelFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -1080,9 +1082,10 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
     }
     val iconDp = prefs.iconSize().dp
     if (mask == "dots") {
+        val dotPalette = listOf(Color(0xFF72E6B5), Color(0xFF55C9F2), Color(0xFFFFC36B), Color(0xFFC5A5FF), Color(0xFFFF8298))
+        val dotColor = dotPalette[Math.floorMod(app.packageName.hashCode(), dotPalette.size)]
         Box(Modifier.size(iconDp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size((iconDp * .42f)).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.size(iconDp * .42f).clip(CircleShape).background(dotColor))
         }
     } else {
         Box(
