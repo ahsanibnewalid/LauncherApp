@@ -1,5 +1,6 @@
 package com.ahsanibnewalid.launcherapp
 
+import android.graphics.Typeface
 import android.app.AlarmManager
 import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
@@ -168,7 +169,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     val prefs = remember { LauncherPrefs(context) }
     val accentColor = MaterialTheme.colorScheme.primary
     val primaryText = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
-    val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily.SansSerif; else -> FontFamily.Default }
+    val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)); else -> FontFamily.Default }
     val shadowBlur = when (prefs.textShadow()) { "off" -> 0f; "strong" -> 6f; else -> 3f }
     val rowVerticalPadding = when (prefs.rowSpacing()) { "compact" -> 6.dp; "relaxed" -> 16.dp; else -> 11.dp }
     var refreshWidgetCounter by remember { mutableIntStateOf(0) }
