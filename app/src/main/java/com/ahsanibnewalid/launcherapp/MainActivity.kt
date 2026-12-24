@@ -366,7 +366,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                                         )
                                     }
                                     .combinedClickable(onClick = favoriteClick, onLongClick = favoriteLongClick)
-                                    .padding(vertical = 11.dp),
+                                    .padding(vertical = rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AppIconImage(app, repository, 27, monochromeIcons)
