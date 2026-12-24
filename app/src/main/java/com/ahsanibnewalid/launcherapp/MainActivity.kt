@@ -18,6 +18,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -292,6 +294,19 @@ private fun LauncherScreen(repository: AppRepository) {
             }
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (drawerOpen) 0f else prefs.dim()))) {}
+        if (!drawerOpen) {
+            AlphabetIndexBar(
+                apps = visibleApps,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp, top = 48.dp, bottom = 48.dp),
+                onSelect = { entry ->
+                    when (entry) {
+                        "☆" -> Unit
+                        "○" -> { pendingSection = ""; drawerOpen = true }
+                        else -> { pendingSection = entry; drawerOpen = true }
+                    }
+                }
+            )
+        }
         AnimatedVisibility(visible = drawerOpen, modifier = Modifier.fillMaxSize()) {
             DrawerContent(
                 apps = filtered, repository = repository, query = query,
@@ -301,7 +316,8 @@ private fun LauncherScreen(repository: AppRepository) {
                 labelOverrides = labels,
                 grid = prefs.grid(),
                 monochromeIcons = monochromeIcons,
-                onClose = ::closeDrawer
+                initialSection = pendingSection,
+                onClose = { pendingSection = ""; closeDrawer() }
             )
         }
         if (settingsOpen) {
@@ -406,6 +422,58 @@ private fun LauncherScreen(repository: AppRepository) {
     }
 }
 
+@Composable
+private fun AlphabetIndexBar(
+    apps: List<LauncherAppInfo>,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val entries = remember(apps) {
+        listOf("☆") + apps.mapNotNull { it.label.firstOrNull()?.uppercaseChar()?.toString() }
+            .filter { it in "A".."Z" }.distinct().sorted() + "○"
+    }
+    var active by remember { mutableIntStateOf(-1) }
+    var previewY by remember { mutableFloatStateOf(0f) }
+    BoxWithConstraints(
+        modifier = modifier.width(28.dp).fillMaxHeight().pointerInput(entries) {
+            fun update(y: Float) {
+                val next = ((y / size.height.coerceAtLeast(1) * entries.size).toInt()).coerceIn(0, entries.lastIndex)
+                if (next != active) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                active = next
+                previewY = y
+            }
+            detectVerticalDragGestures(
+                onDragStart = { update(it.y) },
+                onVerticalDrag = { change, _ -> update(change.position.y); change.consume() },
+                onDragEnd = { if (active >= 0) onSelect(entries[active]); active = -1 },
+                onDragCancel = { active = -1 }
+            )
+        }
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+            entries.forEachIndexed { index, entry ->
+                val distance = if (active < 0) 10 else abs(index - active)
+                val waveOffset by animateDpAsState(
+                    targetValue = when (distance) { 0 -> (-17).dp; 1 -> (-10).dp; 2 -> (-4).dp; else -> 0.dp },
+                    label = "alphabet-wave"
+                )
+                Text(entry, color = if (index == active) Color.White else Color.White.copy(alpha = .66f),
+                    fontSize = if (index == active) 14.sp else 10.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.offset(x = waveOffset))
+            }
+        }
+        if (active >= 0) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val y = with(density) { (previewY - 24.dp.toPx()).toDp().coerceIn(0.dp, maxHeight - 48.dp) }
+            Box(Modifier.align(Alignment.TopCenter).offset(y = y).offset(x = (-66).dp)
+                .clip(RoundedCornerShape(18.dp)).background(Color(0xE6262C37)).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Text(entries[active], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 private fun requestAccessibility(context: Context) {
     Toast.makeText(context, "Enable LauncherApp gestures in Accessibility settings", Toast.LENGTH_LONG).show()
     runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -455,11 +523,18 @@ private fun DrawerContent(
     apps: List<LauncherAppInfo>, repository: AppRepository, query: String,
     onQuery: (String) -> Unit, onLaunch: (LauncherAppInfo) -> Unit,
     onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
-    grid: Boolean, monochromeIcons: Boolean, onClose: () -> Unit
+    grid: Boolean, monochromeIcons: Boolean, initialSection: String, onClose: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) { delay(180); focusRequester.requestFocus(); keyboard?.show() }
+    LaunchedEffect(initialSection, apps) {
+        if (initialSection.isNotBlank()) {
+            val index = apps.indexOfFirst { it.label.firstOrNull()?.uppercaseChar()?.toString() == initialSection }
+            if (index >= 0) listState.scrollToItem(index)
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xF20D1016)).imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Apps", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -484,7 +559,7 @@ private fun DrawerContent(
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(apps, key = { it.componentName.flattenToString() }) { app ->
                     DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, monochromeIcons, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
