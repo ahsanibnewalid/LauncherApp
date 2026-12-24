@@ -36,17 +36,25 @@ class LauncherPrefs(context: Context) {
         val configured = p.getBoolean("mood_pins_initialized_" + selected.key, false)
         val source = if (configured) moodPins(selected) else pinned()
         val limit = when {
+            unlimitedFavorites() || favoritesLimit() == Int.MAX_VALUE -> Int.MAX_VALUE
             moodLimitEnabled() -> favoritesLimit().coerceAtMost(selected.defaultLimit)
-            unlimitedFavorites() -> Int.MAX_VALUE
             else -> favoritesLimit()
         }
         return source.take(limit)
     }
 
-    fun favoritesLimit(): Int = p.getInt("favorites_limit", 8).coerceIn(3, 15)
-    fun setFavoritesLimit(value: Int) { p.edit().putInt("favorites_limit", value.coerceIn(3, 15)).apply() }
-    fun unlimitedFavorites(): Boolean = p.getBoolean("favorites_unlimited", false)
-    fun setUnlimitedFavorites(value: Boolean) { p.edit().putBoolean("favorites_unlimited", value).apply() }
+    fun favoritesLimit(): Int {
+        val stored = p.getInt("favorites_limit", 8)
+        return if (stored == -1 || stored == Int.MAX_VALUE) Int.MAX_VALUE else stored.coerceIn(3, 15)
+    }
+    fun setFavoritesLimit(value: Int) {
+        p.edit().putInt("favorites_limit", if (value == -1 || value == Int.MAX_VALUE) Int.MAX_VALUE else value.coerceIn(3, 15)).apply()
+    }
+    fun unlimitedFavorites(): Boolean = p.getBoolean("favorites_unlimited", false) || favoritesLimit() == Int.MAX_VALUE
+    fun setUnlimitedFavorites(value: Boolean) {
+        p.edit().putBoolean("favorites_unlimited", value)
+            .putInt("favorites_limit", if (value) Int.MAX_VALUE else 8).apply()
+    }
     fun moodLimitEnabled(): Boolean = p.getBoolean("mood_limit_enabled", true)
     fun setMoodLimitEnabled(value: Boolean) { p.edit().putBoolean("mood_limit_enabled", value).apply() }
 
@@ -215,7 +223,7 @@ class LauncherPrefs(context: Context) {
             .putBoolean("mood_pins_initialized_focus", moodPinsConfigured?.optBoolean("focus", moodPinsObject.has("focus")) ?: moodPinsObject.has("focus"))
             .putBoolean("mood_pins_initialized_daily", moodPinsConfigured?.optBoolean("daily", moodPinsObject.has("daily")) ?: moodPinsObject.has("daily"))
             .putBoolean("mood_pins_initialized_work", moodPinsConfigured?.optBoolean("work", moodPinsObject.has("work")) ?: moodPinsObject.has("work"))
-            .putInt("favorites_limit", root.optInt("favoritesLimit", 8).coerceIn(3, 15))
+            .putInt("favorites_limit", root.optInt("favoritesLimit", 8).let { if (it == -1 || it == Int.MAX_VALUE) Int.MAX_VALUE else it.coerceIn(3, 15) })
             .putBoolean("favorites_unlimited", root.optBoolean("unlimitedFavorites", false))
             .putBoolean("mood_limit_enabled", root.optBoolean("moodLimitEnabled", true))
             .putStringSet("widget_pages", pages)

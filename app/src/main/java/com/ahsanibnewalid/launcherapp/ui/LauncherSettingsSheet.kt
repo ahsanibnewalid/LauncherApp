@@ -41,7 +41,7 @@ fun LauncherSettingsSheet(
     var left by remember { mutableStateOf(prefs.leftShortcut()) }
     var right by remember { mutableStateOf(prefs.rightShortcut()) }
     var backup by remember { mutableStateOf("") }
-    var favoritesLimit by remember { mutableIntStateOf(prefs.favoritesLimit()) }
+    var favoritesLimit by remember { mutableIntStateOf(prefs.favoritesLimit().takeIf { it != Int.MAX_VALUE } ?: 8) }
     var unlimited by remember { mutableStateOf(prefs.unlimitedFavorites()) }
     var moodLimit by remember { mutableStateOf(prefs.moodLimitEnabled()) }
     var mood by remember { mutableStateOf(prefs.mood()) }
@@ -187,7 +187,7 @@ fun LauncherSettingsSheet(
             Slider(value = favoritesLimit.toFloat(), onValueChange = {
                 favoritesLimit = it.toInt().coerceIn(3, 15); prefs.setFavoritesLimit(favoritesLimit)
             }, valueRange = 3f..15f, steps = 11, enabled = !unlimited)
-            SettingSwitch("Unlimited favorites", unlimited) { unlimited = it; prefs.setUnlimitedFavorites(it) }
+            SettingSwitch("Unlimited favorites", unlimited) { unlimited = it; prefs.setUnlimitedFavorites(it); favoritesLimit = prefs.favoritesLimit().takeIf { limit -> limit != Int.MAX_VALUE } ?: favoritesLimit }
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text("Swipeable header widgets", style = MaterialTheme.typography.titleMedium)

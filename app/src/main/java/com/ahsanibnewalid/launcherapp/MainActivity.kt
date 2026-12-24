@@ -253,7 +253,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     fun uninstall(app: LauncherAppInfo) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { DeepIntegrationEngine.uninstallApp(context, app.packageName) }
     }
 
     BackHandler(enabled = true) { if (drawerOpen) closeDrawer() }
@@ -568,7 +568,8 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 onRename = { renameTarget = app; renameText = labels[app.componentName.flattenToString()] ?: app.label; selected = null },
                 onHide = { hideApp(app); selected = null },
                 onInfo = { openAppInfo(app); selected = null },
-                onUninstall = { uninstall(app); selected = null },
+                canUninstall = DeepIntegrationEngine.isRemovable(context, app.packageName),
+                onUninstall = { if (DeepIntegrationEngine.isRemovable(context, app.packageName)) uninstall(app); selected = null },
                 onEditFolder = {
                     folderSelection = prefs.popupFolders()[app.componentName.flattenToString()]?.toSet() ?: emptySet()
                     folderEditorTarget = app
@@ -596,6 +597,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                         TextButton(onClick = { popupTarget = null; renameTarget = favorite; renameText = labels[favorite.componentName.flattenToString()] ?: favorite.label }) { Text("Rename") }
                         TextButton(onClick = { popupTarget = null; hideApp(favorite) }) { Text("Hide") }
                         TextButton(onClick = { popupTarget = null; togglePin(favorite) }) { Text("Unpin") }
+                        if (DeepIntegrationEngine.isRemovable(context, favorite.packageName)) TextButton(onClick = { popupTarget = null; uninstall(favorite) }) { Text("Uninstall") }
                         TextButton(onClick = {
                             folderSelection = prefs.popupFolders()[favorite.componentName.flattenToString()]?.toSet() ?: emptySet()
                             folderEditorTarget = favorite
@@ -680,7 +682,7 @@ private fun AlphabetIndexBar(
             .sortedBy { it.label.lowercase(Locale.getDefault()) } else emptyList()
     }
     BoxWithConstraints(
-        modifier = modifier.width(32.dp).fillMaxHeight().pointerInput(entries, apps) {
+        modifier = modifier.width(48.dp).fillMaxHeight().pointerInput(entries, apps) {
             var dragX = 0f
             fun update(y: Float) {
                 val next = ((y / size.height.coerceAtLeast(1) * entries.size).toInt()).coerceIn(0, entries.lastIndex)
@@ -723,7 +725,7 @@ private fun AlphabetIndexBar(
                 val wave = if (active < 0) 0f else 48f * exp(-(distance * distance) / (2f * 2.1f * 2.1f))
                 val offset by animateDpAsState(targetValue = (-wave).dp, label = "wide-alphabet-wave")
                 Text(entry, color = if (index == active) accent else textColor.copy(alpha = .72f),
-                    fontSize = when (distance) { 0 -> 18.sp; 1 -> 14.sp; 2 -> 12.sp; else -> 10.sp },
+                    fontSize = if (distance == 0) 18.sp else 13.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(x = offset))
             }
         }
@@ -783,7 +785,7 @@ private fun HeaderWidgetPager(
                 .combinedClickable(onClick = {}, onLongClick = onLongPress).padding(16.dp)) {
                 when (pageKeys[page]) {
                     "clock" -> ClockWidget(prefs, onClock, onDate, Modifier.fillMaxWidth().align(Alignment.CenterStart))
-                    "media" -> MediaControllerWidget()
+                    "media" -> MediaWidget()
                     "utilities" -> QuickUtilitiesWidget()
                     "scratchpad" -> ScratchpadWidget(prefs)
                     "android" -> AndroidWidgetsPage(helper, widgetCounter)
@@ -1076,9 +1078,22 @@ private fun DrawerContent(
     onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
     grid: Boolean, monochromeIcons: Boolean, initialSection: String, onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
+    var contactMatches by remember { mutableStateOf<List<ContactMatch>>(emptyList()) }
+    var commandOutput by remember { mutableStateOf<String?>(null) }
+    val commandMode = query.startsWith("/") || query.startsWith(">") || query.startsWith("$ ") || query.startsWith("! ")
+    val contactPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && query.isNotBlank()) contactMatches = runCatching { DeepIntegrationEngine.searchContacts(context, query) }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(query) {
+        commandOutput = null
+        if (query.isNotBlank() && !commandMode && ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            contactMatches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DeepIntegrationEngine.searchContacts(context, query) }.getOrDefault(emptyList()) }
+        } else contactMatches = emptyList()
+    }
     LaunchedEffect(Unit) { delay(180); focusRequester.requestFocus(); keyboard?.show() }
     LaunchedEffect(initialSection, apps) {
         if (initialSection.isNotBlank()) {
@@ -1102,7 +1117,35 @@ private fun DrawerContent(
             decorationBox = { inner -> Box { if (query.isEmpty()) Text("Search apps", color = Color.White.copy(alpha = .55f)); inner() } }
         )
         Spacer(Modifier.height(8.dp))
-        if (apps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No apps found", color = Color.White) }
+        if (commandMode) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color(0xFF151C26)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("ORP COMMAND", color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(query, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { commandOutput = DeepIntegrationEngine.dispatch(context, DeepIntegrationEngine.execute(context, query)) }) { Text("Run command") }
+                    commandOutput?.let { Text(it, color = Color.White.copy(alpha = .8f), fontSize = 12.sp) }
+                }
+            }
+        } else if (query.isNotBlank() && ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            TextButton(onClick = { contactPermission.launch(android.Manifest.permission.READ_CONTACTS) }) { Text("Allow contact search on this device", color = MaterialTheme.colorScheme.primary) }
+        }
+        if (!commandMode && contactMatches.isNotEmpty()) {
+            Text("CONTACTS", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            contactMatches.forEach { contact ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(contact.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(contact.phone, color = Color.White.copy(alpha = .55f), fontSize = 11.sp)
+                    }
+                    Text("Call", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.callIntent(contact.phone)) } }.padding(7.dp))
+                    Text("SMS", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.smsIntent(contact.phone)) } }.padding(7.dp))
+                    Text("WA", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.whatsappIntent(contact.phone)) } }.padding(7.dp))
+                }
+            }
+        }
+        if (commandMode) Spacer(Modifier.weight(1f))
+        else if (apps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No apps found", color = Color.White) }
         else if (grid) {
             LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 gridItems(apps, key = { it.componentName.flattenToString() }) { app ->
@@ -1218,7 +1261,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
 
 @Composable
 private fun AppActionsDialog(
-    app: LauncherAppInfo, pinned: Boolean, onDismiss: () -> Unit,
+    app: LauncherAppInfo, pinned: Boolean, canUninstall: Boolean, onDismiss: () -> Unit,
     onPin: () -> Unit, onRename: () -> Unit, onHide: () -> Unit,
     onInfo: () -> Unit, onUninstall: () -> Unit, onEditFolder: () -> Unit
 ) {
@@ -1232,7 +1275,7 @@ private fun AppActionsDialog(
                 TextButton(onClick = onEditFolder, modifier = Modifier.fillMaxWidth()) { Text("Edit Pop-Up Folder") }
                 TextButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text("Hide app") }
                 TextButton(onClick = onInfo, modifier = Modifier.fillMaxWidth()) { Text("App info") }
-                TextButton(onClick = onUninstall, modifier = Modifier.fillMaxWidth()) { Text("Uninstall") }
+                if (canUninstall) TextButton(onClick = onUninstall, modifier = Modifier.fillMaxWidth()) { Text("Uninstall") }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
