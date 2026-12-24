@@ -1117,7 +1117,35 @@ private fun DrawerContent(
             decorationBox = { inner -> Box { if (query.isEmpty()) Text("Search apps", color = Color.White.copy(alpha = .55f)); inner() } }
         )
         Spacer(Modifier.height(8.dp))
-        if (apps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No apps found", color = Color.White) }
+        if (commandMode) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color(0xFF151C26)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("ORP COMMAND", color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text(query, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { commandOutput = DeepIntegrationEngine.dispatch(context, DeepIntegrationEngine.execute(context, query)) }) { Text("Run command") }
+                    commandOutput?.let { Text(it, color = Color.White.copy(alpha = .8f), fontSize = 12.sp) }
+                }
+            }
+        } else if (query.isNotBlank() && ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            TextButton(onClick = { contactPermission.launch(android.Manifest.permission.READ_CONTACTS) }) { Text("Allow contact search on this device", color = MaterialTheme.colorScheme.primary) }
+        }
+        if (!commandMode && contactMatches.isNotEmpty()) {
+            Text("CONTACTS", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            contactMatches.forEach { contact ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(contact.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(contact.phone, color = Color.White.copy(alpha = .55f), fontSize = 11.sp)
+                    }
+                    Text("Call", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.callIntent(contact.phone)) } }.padding(7.dp))
+                    Text("SMS", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.smsIntent(contact.phone)) } }.padding(7.dp))
+                    Text("WA", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { runCatching { context.startActivity(DeepIntegrationEngine.whatsappIntent(contact.phone)) } }.padding(7.dp))
+                }
+            }
+        }
+        if (commandMode) Spacer(Modifier.weight(1f))
+        else if (apps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No apps found", color = Color.White) }
         else if (grid) {
             LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 gridItems(apps, key = { it.componentName.flattenToString() }) { app ->
