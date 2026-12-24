@@ -276,6 +276,7 @@ private fun LauncherScreen(repository: AppRepository) {
                 onLongPress = { selected = it },
                 labelOverrides = labels,
                 grid = prefs.grid(),
+                monochromeIcons = monochromeIcons,
                 onClose = ::closeDrawer
             )
         }
@@ -343,21 +344,32 @@ private fun openCalendar(context: Context) {
 private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
-    val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
+    val hours = remember(now) { SimpleDateFormat("HH", Locale.getDefault()).format(Date(now)) }
+    val minutes = remember(now) { SimpleDateFormat("mm", Locale.getDefault()).format(Date(now)) }
     val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(time, color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp, modifier = Modifier.clickable { onClock() })
-        Text(date, color = Color.White.copy(alpha = .9f), fontSize = 15.sp, modifier = Modifier.clickable { onDate() })
+        Column(
+            modifier = Modifier
+                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onClock)
+                .padding(horizontal = 34.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(hours, color = Color.White, fontSize = 54.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold)
+            Text(minutes, color = Color.White, fontSize = 54.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(date, color = Color.White.copy(alpha = 0.66f), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDate))
     }
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerContent(
     apps: List<LauncherAppInfo>, repository: AppRepository, query: String,
     onQuery: (String) -> Unit, onLaunch: (LauncherAppInfo) -> Unit,
     onLongPress: (LauncherAppInfo) -> Unit, labelOverrides: Map<String, String>,
-    grid: Boolean, onClose: () -> Unit
+    grid: Boolean, monochromeIcons: Boolean, onClose: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -382,13 +394,13 @@ private fun DrawerContent(
         else if (grid) {
             LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 gridItems(apps, key = { it.componentName.flattenToString() }) { app ->
-                    LauncherAppTile(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, compact = false, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                    LauncherAppTile(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, compact = false, monochrome = monochromeIcons, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(apps, key = { it.componentName.flattenToString() }) { app ->
-                    DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                    DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, monochromeIcons, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
             }
         }
@@ -397,9 +409,9 @@ private fun DrawerContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRepository, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRepository, monochrome: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppIconImage(app, repository, 42)
+        AppIconImage(app, repository, 42, monochrome)
         Spacer(Modifier.width(13.dp))
         Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -407,23 +419,23 @@ private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRep
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: AppRepository, compact: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: AppRepository, compact: Boolean, monochrome: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(Modifier.width(if (compact) 66.dp else 78.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppIconImage(app, repository, if (compact) 52 else 46)
+        AppIconImage(app, repository, if (compact) 52 else 46, monochrome)
         Spacer(Modifier.height(5.dp))
         Text(title, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: Int) {
+private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: Int, monochrome: Boolean = false) {
     val icon: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, key1 = app.componentName) {
         val drawable = repository.loadIcon(app)
         value = drawable?.let { drawableToBitmap(it) }
     }
     val resolvedIcon: ImageBitmap? = icon
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
-        if (resolvedIcon != null) Image(bitmap = resolvedIcon, contentDescription = app.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+        if (resolvedIcon != null) Image(bitmap = resolvedIcon, contentDescription = app.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit, colorFilter = if (monochrome) ColorFilter.tint(Color.White) else null)
         else Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 19.sp)
     }
 }
