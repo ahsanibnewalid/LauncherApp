@@ -3,7 +3,10 @@ package com.ahsanibnewalid.launcherapp.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,10 +32,13 @@ fun LauncherSettingsSheet(
     var dim by remember { mutableFloatStateOf(prefs.dim()) }
     var grid by remember { mutableStateOf(prefs.grid()) }
     var monochrome by remember { mutableStateOf(prefs.monochromeIcons()) }
+    var notificationPreviews by remember { mutableStateOf(prefs.notificationPreviews()) }
+    var notificationAccess by remember { mutableStateOf(isNotificationAccessGranted(context)) }
     var left by remember { mutableStateOf(prefs.leftShortcut()) }
     var right by remember { mutableStateOf(prefs.rightShortcut()) }
     var backup by remember { mutableStateOf("") }
-    val labels = remember { appComponents }
+    val labels = remember(appComponents) { appComponents }
+
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("Launcher settings", style = MaterialTheme.typography.headlineSmall)
@@ -51,8 +57,28 @@ fun LauncherSettingsSheet(
                 Text("Four-column icon grid")
                 Switch(grid, { grid = it; prefs.setGrid(it) })
             }
+            HorizontalDivider()
+            Text("Notification previews", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Show previews under favorites", modifier = Modifier.weight(1f))
+                Switch(notificationPreviews, {
+                    notificationPreviews = it
+                    prefs.setNotificationPreviews(it)
+                    if (it && !notificationAccess) openNotificationSettings(context)
+                })
+            }
+            Text(
+                if (notificationAccess) "Notification access: enabled"
+                else "Notification access: not granted",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = { openNotificationSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Grant notification access") }
+            Spacer(Modifier.height(8.dp))
             if (hiddenPackages.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
                 Text("Hidden apps", style = MaterialTheme.typography.titleMedium)
                 hiddenPackages.sorted().forEach { packageName ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -86,6 +112,20 @@ fun LauncherSettingsSheet(
             }, modifier = Modifier.fillMaxWidth()) { Text("Restore JSON backup") }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+private fun isNotificationAccessGranted(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+private fun openNotificationSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        Toast.makeText(context, "Open Android Settings to grant notification access", Toast.LENGTH_LONG).show()
     }
 }
 
