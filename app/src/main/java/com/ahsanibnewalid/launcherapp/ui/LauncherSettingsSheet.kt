@@ -70,6 +70,93 @@ fun LauncherSettingsSheet(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("Launcher settings", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
+            Text("Appearance & layout", style = MaterialTheme.typography.titleLarge)
+            Text("One-tap themes", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("niagara" to "Niagara Dark", "terminal" to "Terminal Hacker", "minimal" to "Ultra-Minimal Text").forEach { (key, title) ->
+                    FilterChip(selected = false, onClick = {
+                        prefs.applyThemePreset(key)
+                        accent = prefs.accentPreset(); textTone = prefs.textTone(); textShadow = prefs.textShadow()
+                        fontStyle = prefs.fontStyle(); labelSize = prefs.appLabelSize(); rowSpacing = prefs.rowSpacing()
+                        showIcons = prefs.showAppIcons(); iconSize = prefs.iconSize(); iconMask = prefs.iconMask()
+                        clockStyle = prefs.clockStyle(); clockScale = prefs.clockScale()
+                        onThemeChanged()
+                    }, label = { Text(title, maxLines = 1) })
+                }
+            }
+            OutlinedButton(onClick = {
+                prefs.resetTheme()
+                accent = prefs.accentPreset(); textTone = prefs.textTone(); textShadow = prefs.textShadow()
+                fontStyle = prefs.fontStyle(); labelSize = prefs.appLabelSize(); rowSpacing = prefs.rowSpacing()
+                showIcons = prefs.showAppIcons(); iconSize = prefs.iconSize(); iconMask = prefs.iconMask()
+                clockStyle = prefs.clockStyle(); clockScale = prefs.clockScale()
+                clock24h = prefs.use24HourClock(); clockDate = prefs.showClockDate()
+                clockBattery = prefs.showClockBattery(); clockAlarm = prefs.showClockAlarm()
+                onThemeChanged()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Reset theme to default") }
+
+            Text("Accent color")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("white" to "Pure White", "mint" to "AMOLED Mint", "cyan" to "Cyber Cyan",
+                    "amber" to "Warm Amber", "lavender" to "Soft Lavender", "wallpaper" to "Wallpaper Dynamic").forEach { (key, title) ->
+                    FilterChip(selected = accent == key, onClick = { accent = key; prefs.setAccentPreset(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+            Text("Text color")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = textTone == "white", onClick = { textTone = "white"; prefs.setTextTone(textTone); onThemeChanged() }, label = { Text("Crisp White") })
+                FilterChip(selected = textTone == "cream", onClick = { textTone = "cream"; prefs.setTextTone(textTone); onThemeChanged() }, label = { Text("Warm Cream") })
+            }
+            Text("Text shadow: " + textShadow)
+            Slider(value = when (textShadow) { "off" -> 0f; "strong" -> 2f; else -> 1f }, onValueChange = {
+                textShadow = when (it.toInt()) { 0 -> "off"; 2 -> "strong"; else -> "subtle" }
+                prefs.setTextShadow(textShadow); onThemeChanged()
+            }, valueRange = 0f..2f, steps = 1)
+            Text("Wallpaper black scrim: " + (dim * 100).toInt() + "%")
+            Slider(value = dim, onValueChange = { dim = it; prefs.setDim(it); onThemeChanged() }, valueRange = 0f..0.85f)
+
+            Text("Typography & app rows", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("sans" to "Clean Sans", "mono" to "Monospace", "rounded" to "Rounded Modern", "serif" to "Serif Editorial").forEach { (key, title) ->
+                    FilterChip(selected = fontStyle == key, onClick = { fontStyle = key; prefs.setFontStyle(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+            Text("App label size: " + labelSize.toInt() + " sp")
+            Slider(value = labelSize, onValueChange = { labelSize = it; prefs.setAppLabelSize(it); onThemeChanged() }, valueRange = 14f..22f)
+            Text("Row spacing")
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("compact" to "Compact", "balanced" to "Balanced", "relaxed" to "Relaxed").forEach { (key, title) ->
+                    FilterChip(selected = rowSpacing == key, onClick = { rowSpacing = key; prefs.setRowSpacing(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+            SettingSwitch("Show app icons", showIcons) { showIcons = it; prefs.setShowAppIcons(it); onThemeChanged() }
+            Text("Icon size: " + iconSize.toInt() + " dp")
+            Slider(value = iconSize, onValueChange = { iconSize = it; prefs.setIconSize(it); onThemeChanged() }, valueRange = 20f..40f)
+            Text("Icon mask")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("original" to "Original", "circle" to "Circle", "squircle" to "Squircle", "monochrome" to "Mono White", "dots" to "Colored Dots").forEach { (key, title) ->
+                    FilterChip(selected = iconMask == key, onClick = { iconMask = key; prefs.setIconMask(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+
+            Text("Clock & home layout", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("large" to "Large Left", "outlined" to "Outlined Box", "compact" to "Compact Inline", "hidden" to "Hidden").forEach { (key, title) ->
+                    FilterChip(selected = clockStyle == key, onClick = { clockStyle = key; prefs.setClockStyle(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+            Text("Clock size")
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("small" to "Small", "medium" to "Medium", "large" to "Large").forEach { (key, title) ->
+                    FilterChip(selected = clockScale == key, onClick = { clockScale = key; prefs.setClockScale(key); onThemeChanged() }, label = { Text(title) })
+                }
+            }
+            SettingSwitch("24-hour time format", clock24h) { clock24h = it; prefs.setUse24HourClock(it); onThemeChanged() }
+            SettingSwitch("Show date", clockDate) { clockDate = it; prefs.setShowClockDate(it); onThemeChanged() }
+            SettingSwitch("Show battery percentage", clockBattery) { clockBattery = it; prefs.setShowClockBattery(it); onThemeChanged() }
+            SettingSwitch("Show next alarm", clockAlarm) { clockAlarm = it; prefs.setShowClockAlarm(it); onThemeChanged() }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
             SettingSwitch("Auto-open single search match", autoMatch) { autoMatch = it; prefs.setAutoOpenSingleMatch(it) }
             Text("Wallpaper dim: " + (dim * 100).toInt() + "%")
             Slider(value = dim, onValueChange = { dim = it; prefs.setDim(it) }, valueRange = 0f..0.8f)
