@@ -148,9 +148,12 @@ object DeepIntegrationEngine {
     }
 
     fun isRemovable(context: Context, packageName: String): Boolean = runCatching {
-        val info = if (Build.VERSION.SDK_INT >= 33) context.packageManager.getApplicationInfo(
-            packageName, PackageManager.ApplicationInfoFlags.of(0)
-        ) else @Suppress("DEPRECATION") context.packageManager.getApplicationInfo(packageName, 0)
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getApplicationInfo(packageName, 0)
+        }
         val system = info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
         val updated = info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
         !system || updated
