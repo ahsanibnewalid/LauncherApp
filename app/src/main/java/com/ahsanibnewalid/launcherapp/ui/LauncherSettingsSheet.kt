@@ -160,8 +160,6 @@ fun LauncherSettingsSheet(
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             SettingSwitch("Auto-open single search match", autoMatch) { autoMatch = it; prefs.setAutoOpenSingleMatch(it) }
-            Text("Wallpaper dim: " + (dim * 100).toInt() + "%")
-            Slider(value = dim, onValueChange = { dim = it; prefs.setDim(it) }, valueRange = 0f..0.8f)
             SettingSwitch("Monochrome White Icons", monochrome) { monochrome = it; prefs.setMonochromeIcons(it) }
             SettingSwitch("Four-column icon grid", grid) { grid = it; prefs.setGrid(it) }
 
