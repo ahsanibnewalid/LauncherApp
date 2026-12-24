@@ -7,8 +7,8 @@ import org.json.JSONObject
 class LauncherPrefs(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("launcher_preferences", Context.MODE_PRIVATE)
 
-    fun pinned(): List<String> = p.getStringSet("favorite_apps", emptySet())?.toList().orEmpty().take(5)
-    fun setPinned(value: List<String>) { p.edit().putStringSet("favorite_apps", value.distinct().take(5).toSet()).apply() }
+    fun pinned(): List<String> = p.getStringSet("favorite_apps", emptySet())?.toList().orEmpty().take(7)
+    fun setPinned(value: List<String>) { p.edit().putStringSet("favorite_apps", value.distinct().take(7).toSet()).apply() }
     fun hidden(): Set<String> = p.getStringSet("hidden_apps", emptySet()) ?: emptySet()
     fun setHidden(value: Set<String>) { p.edit().putStringSet("hidden_apps", value).apply() }
     fun labels(): Map<String, String> {
@@ -22,8 +22,10 @@ class LauncherPrefs(context: Context) {
     }
     fun autoOpenSingleMatch(): Boolean = p.getBoolean("auto_single_match", false)
     fun setAutoOpenSingleMatch(value: Boolean) { p.edit().putBoolean("auto_single_match", value).apply() }
-    fun dim(): Float = p.getFloat("wallpaper_dim", 0f).coerceIn(0f, .8f)
+    fun dim(): Float = p.getFloat("wallpaper_dim", 0.30f).coerceIn(0f, .8f)
     fun setDim(value: Float) { p.edit().putFloat("wallpaper_dim", value.coerceIn(0f, .8f)).apply() }
+    fun monochromeIcons(): Boolean = p.getBoolean("monochrome_white_icons", false)
+    fun setMonochromeIcons(value: Boolean) { p.edit().putBoolean("monochrome_white_icons", value).apply() }
     fun grid(): Boolean = p.getBoolean("drawer_grid", false)
     fun setGrid(value: Boolean) { p.edit().putBoolean("drawer_grid", value).apply() }
     fun leftShortcut(): String = p.getString("left_shortcut", "") ?: ""
@@ -39,6 +41,7 @@ class LauncherPrefs(context: Context) {
         root.put("autoOpenSingleMatch", autoOpenSingleMatch())
         root.put("wallpaperDim", dim().toDouble())
         root.put("drawerGrid", grid())
+        root.put("monochromeWhiteIcons", monochromeIcons())
         root.put("leftShortcut", leftShortcut())
         root.put("rightShortcut", rightShortcut())
         return root.toString(2)
@@ -58,6 +61,7 @@ class LauncherPrefs(context: Context) {
             .putBoolean("auto_single_match", root.optBoolean("autoOpenSingleMatch", false))
             .putFloat("wallpaper_dim", root.optDouble("wallpaperDim", 0.0).toFloat().coerceIn(0f, .8f))
             .putBoolean("drawer_grid", root.optBoolean("drawerGrid", false))
+            .putBoolean("monochrome_white_icons", root.optBoolean("monochromeWhiteIcons", false))
             .putString("left_shortcut", root.optString("leftShortcut", ""))
             .putString("right_shortcut", root.optString("rightShortcut", ""))
             .apply()
