@@ -29,6 +29,15 @@
             </intent-filter>
         </activity>
         <service
+            android:name=".LauncherNotificationService"
+            android:label="LauncherApp notification previews"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".LockScreenAccessibilityService"
             android:label="LauncherApp gestures"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
