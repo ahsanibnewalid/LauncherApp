@@ -35,7 +35,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -44,6 +43,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -219,9 +224,11 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
             focusManager.clearFocus()
         }
     }
-    val filtered = remember(visibleApps, query) {
-        if (query.isBlank()) visibleApps
-        else visibleApps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }
+    // Filtering is keyed to app data, search text and hidden packages—not scroll frames.
+    val filtered = remember(apps, query, hidden) {
+        val notHidden = apps.filterNot { it.packageName in hidden }
+        if (query.isBlank()) notHidden
+        else notHidden.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }
     }
     LaunchedEffect(query, drawerOpen, prefs.autoOpenSingleMatch(), filtered.size) {
         if (drawerOpen && prefs.autoOpenSingleMatch() && query.isNotBlank() && filtered.size == 1) {
@@ -284,12 +291,18 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                     )
                 }
                 Spacer(Modifier.height(20.dp))
+                val favoritesListState = rememberLazyListState()
+                val favoritesTopPull = rememberTopPullConnection(favoritesListState) {
+                    if (!LockScreenAccessibilityService.notifications()) requestAccessibility(context)
+                }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 28.dp, end = 12.dp),
+                    state = favoritesListState,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 28.dp, end = 12.dp)
+                        .nestedScroll(favoritesTopPull),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(favorites, key = { it.packageName }, contentType = { "app_item" }) { app ->
+                    items(favorites, key = { it.packageName }, contentType = { "app_row" }) { app ->
                         val key = app.componentName.flattenToString()
                         val favoriteClick = remember(app) { { launch(app) } }
                         val favoriteLongClick = remember(app) { { selected = app } }
@@ -576,7 +589,7 @@ private fun AlphabetIndexBar(
                     .width(190.dp).heightIn(max = 210.dp), shape = RoundedCornerShape(16.dp),
                     color = Color(0xE91B2029), tonalElevation = 6.dp) {
                     LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                        items(suggestions, key = { it.packageName }, contentType = { "app_item" }) { app ->
+                        items(suggestions, key = { it.packageName }, contentType = { "app_row" }) { app ->
                             val launchSuggestion = remember(app, onLaunch) { { onLaunch(app) } }
                             Row(Modifier.fillMaxWidth().clickable(onClick = launchSuggestion).padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -824,6 +837,60 @@ private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit, modifier: Modif
         if (details.isNotBlank()) Text(details, color = Color.White.copy(alpha = .48f), fontSize = 11.sp)
     }
 }
+/**
+ * The list child gets first refusal on every scroll delta. This connection only
+ * handles the unconsumed downward drag when the list is already at its top.
+ */
+@Composable
+private fun rememberTopPullConnection(
+    listState: LazyListState,
+    onTriggered: () -> Unit
+): NestedScrollConnection {
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 72.dp.toPx() }
+    val latestOnTriggered by rememberUpdatedState(onTriggered)
+
+    return remember(listState, thresholdPx) {
+        object : NestedScrollConnection {
+            private var accumulated = 0f
+            private var triggered = false
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                Offset.Zero
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
+                    accumulated += available.y
+                    if (!triggered && accumulated >= thresholdPx) {
+                        triggered = true
+                        latestOnTriggered()
+                    }
+                    return Offset(0f, available.y)
+                }
+
+                if (available.y < 0f || !atTop) {
+                    accumulated = 0f
+                    triggered = false
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                accumulated = 0f
+                triggered = false
+                return Velocity.Zero
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerContent(
@@ -866,8 +933,13 @@ private fun DrawerContent(
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                items(apps, key = { it.packageName }, contentType = { "app_item" }) { app ->
+            val drawerTopPull = rememberTopPullConnection(listState, onClose)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().nestedScroll(drawerTopPull),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items(apps, key = { it.packageName }, contentType = { "app_row" }) { app ->
                     val appClick = remember(app, onLaunch) { { onLaunch(app) } }
                     val appLongClick = remember(app, onLongPress) { { onLongPress(app) } }
                     DrawerAppRow(
