@@ -253,7 +253,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     fun uninstall(app: LauncherAppInfo) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { DeepIntegrationEngine.uninstallApp(context, app.packageName) }
     }
 
     BackHandler(enabled = true) { if (drawerOpen) closeDrawer() }
@@ -568,7 +568,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 onRename = { renameTarget = app; renameText = labels[app.componentName.flattenToString()] ?: app.label; selected = null },
                 onHide = { hideApp(app); selected = null },
                 onInfo = { openAppInfo(app); selected = null },
-                onUninstall = { uninstall(app); selected = null },
+                onUninstall = { if (DeepIntegrationEngine.isRemovable(context, app.packageName)) uninstall(app); selected = null },
                 onEditFolder = {
                     folderSelection = prefs.popupFolders()[app.componentName.flattenToString()]?.toSet() ?: emptySet()
                     folderEditorTarget = app
@@ -596,6 +596,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                         TextButton(onClick = { popupTarget = null; renameTarget = favorite; renameText = labels[favorite.componentName.flattenToString()] ?: favorite.label }) { Text("Rename") }
                         TextButton(onClick = { popupTarget = null; hideApp(favorite) }) { Text("Hide") }
                         TextButton(onClick = { popupTarget = null; togglePin(favorite) }) { Text("Unpin") }
+                        if (DeepIntegrationEngine.isRemovable(context, favorite.packageName)) TextButton(onClick = { popupTarget = null; uninstall(favorite) }) { Text("Uninstall") }
                         TextButton(onClick = {
                             folderSelection = prefs.popupFolders()[favorite.componentName.flattenToString()]?.toSet() ?: emptySet()
                             folderEditorTarget = favorite
@@ -783,7 +784,7 @@ private fun HeaderWidgetPager(
                 .combinedClickable(onClick = {}, onLongClick = onLongPress).padding(16.dp)) {
                 when (pageKeys[page]) {
                     "clock" -> ClockWidget(prefs, onClock, onDate, Modifier.fillMaxWidth().align(Alignment.CenterStart))
-                    "media" -> MediaControllerWidget()
+                    "media" -> MediaWidget()
                     "utilities" -> QuickUtilitiesWidget()
                     "scratchpad" -> ScratchpadWidget(prefs)
                     "android" -> AndroidWidgetsPage(helper, widgetCounter)
