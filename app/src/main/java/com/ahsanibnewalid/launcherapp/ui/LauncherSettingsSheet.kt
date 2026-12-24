@@ -19,6 +19,8 @@ import com.ahsanibnewalid.launcherapp.data.LauncherPrefs
 fun LauncherSettingsSheet(
     prefs: LauncherPrefs,
     appComponents: List<String>,
+    hiddenPackages: Set<String>,
+    onUnhide: (String) -> Unit,
     onClose: () -> Unit,
     onRequestAccessibility: () -> Unit
 ) {
@@ -43,6 +45,16 @@ fun LauncherSettingsSheet(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Four-column icon grid")
                 Switch(grid, { grid = it; prefs.setGrid(it) })
+            }
+            if (hiddenPackages.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Hidden apps", style = MaterialTheme.typography.titleMedium)
+                hiddenPackages.sorted().forEach { packageName ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(packageName, modifier = Modifier.weight(1f), maxLines = 1)
+                        TextButton(onClick = { onUnhide(packageName) }) { Text("Unhide") }
+                    }
+                }
             }
             Text("Swipe left app")
             AppChoiceField(value = left, apps = labels, onChange = { left = it; prefs.setShortcuts(left, right) })
