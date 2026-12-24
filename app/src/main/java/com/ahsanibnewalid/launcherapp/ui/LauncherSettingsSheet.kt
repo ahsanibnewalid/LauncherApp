@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -25,7 +26,8 @@ fun LauncherSettingsSheet(
     hiddenPackages: Set<String>,
     onUnhide: (String) -> Unit,
     onClose: () -> Unit,
-    onRequestAccessibility: () -> Unit
+    onRequestAccessibility: () -> Unit,
+    onAddWidget: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var autoMatch by remember { mutableStateOf(prefs.autoOpenSingleMatch()) }
@@ -37,48 +39,112 @@ fun LauncherSettingsSheet(
     var left by remember { mutableStateOf(prefs.leftShortcut()) }
     var right by remember { mutableStateOf(prefs.rightShortcut()) }
     var backup by remember { mutableStateOf("") }
+    var favoritesLimit by remember { mutableIntStateOf(prefs.favoritesLimit()) }
+    var unlimited by remember { mutableStateOf(prefs.unlimitedFavorites()) }
+    var moodLimit by remember { mutableStateOf(prefs.moodLimitEnabled()) }
+    var mood by remember { mutableStateOf(prefs.mood()) }
+    var pages by remember { mutableStateOf(prefs.enabledWidgetPages()) }
+    var order by remember { mutableStateOf(prefs.widgetPageOrder()) }
+    var height by remember { mutableStateOf(prefs.widgetHeight()) }
+    var opacity by remember { mutableFloatStateOf(prefs.widgetCardOpacity()) }
     val labels = remember(appComponents) { appComponents }
+    val pageLabels = listOf("media" to "Media controller", "utilities" to "Quick utilities", "scratchpad" to "Scratchpad / Todo", "android" to "Android widgets")
 
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("Launcher settings", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Auto-open single search match")
-                Switch(autoMatch, { autoMatch = it; prefs.setAutoOpenSingleMatch(it) })
-            }
-            Text("Wallpaper dim: ${(dim * 100).toInt()}%")
+            SettingSwitch("Auto-open single search match", autoMatch) { autoMatch = it; prefs.setAutoOpenSingleMatch(it) }
+            Text("Wallpaper dim: " + (dim * 100).toInt() + "%")
             Slider(value = dim, onValueChange = { dim = it; prefs.setDim(it) }, valueRange = 0f..0.8f)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Monochrome White Icons")
-                Switch(monochrome, { monochrome = it; prefs.setMonochromeIcons(it) })
+            SettingSwitch("Monochrome White Icons", monochrome) { monochrome = it; prefs.setMonochromeIcons(it) }
+            SettingSwitch("Four-column icon grid", grid) { grid = it; prefs.setGrid(it) }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Text("Favorites & moods", style = MaterialTheme.typography.titleMedium)
+            Text("Active profile", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LauncherPrefs.Mood.values().forEach { item ->
+                    FilterChip(selected = mood == item, onClick = { mood = item; prefs.setMood(item) }, label = {
+                        Text(when (item) {
+                            LauncherPrefs.Mood.FOCUS -> "Focus"
+                            LauncherPrefs.Mood.DAILY -> "Daily"
+                            LauncherPrefs.Mood.WORK -> "Work"
+                        })
+                    })
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Four-column icon grid")
-                Switch(grid, { grid = it; prefs.setGrid(it) })
+            Text(when (mood) {
+                LauncherPrefs.Mood.FOCUS -> "Focus shows up to 4 favorites."
+                LauncherPrefs.Mood.DAILY -> "Daily shows up to 8 favorites."
+                LauncherPrefs.Mood.WORK -> "Work can show up to 15 favorites."
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingSwitch("Apply mood's recommended maximum", moodLimit) { moodLimit = it; prefs.setMoodLimitEnabled(it) }
+            Text("Favorites list size: " + if (unlimited) "Unlimited" else favoritesLimit.toString())
+            Slider(value = favoritesLimit.toFloat(), onValueChange = {
+                favoritesLimit = it.toInt().coerceIn(3, 15); prefs.setFavoritesLimit(favoritesLimit)
+            }, valueRange = 3f..15f, steps = 11, enabled = !unlimited)
+            SettingSwitch("Unlimited favorites", unlimited) { unlimited = it; prefs.setUnlimitedFavorites(it) }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Text("Swipeable header widgets", style = MaterialTheme.typography.titleMedium)
+            Text("Clock is always available. Swipe horizontally to move between enabled pages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            pageLabels.forEach { (key, title) ->
+                SettingSwitch(title, key in pages) {
+                    pages = if (it) pages + key else pages - key
+                    prefs.setEnabledWidgetPages(pages)
+                }
             }
-            HorizontalDivider()
+            Text("Page order", style = MaterialTheme.typography.labelMedium)
+            val visibleOrder = order.filter { it in pages && it != "clock" }
+            visibleOrder.forEachIndexed { index, key ->
+                val title = pageLabels.firstOrNull { it.first == key }?.second ?: key
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, modifier = Modifier.weight(1f))
+                    TextButton(enabled = index > 0, onClick = {
+                        val list = order.toMutableList()
+                        val a = list.indexOf(key); val b = list.indexOf(visibleOrder[index - 1])
+                        val tmp = list[a]; list[a] = list[b]; list[b] = tmp
+                        order = list; prefs.setWidgetPageOrder(order)
+                    }) { Text("↑") }
+                    TextButton(enabled = index < visibleOrder.lastIndex, onClick = {
+                        val list = order.toMutableList()
+                        val a = list.indexOf(key); val b = list.indexOf(visibleOrder[index + 1])
+                        val tmp = list[a]; list[a] = list[b]; list[b] = tmp
+                        order = list; prefs.setWidgetPageOrder(order)
+                    }) { Text("↓") }
+                }
+            }
+            Text("Widget height")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("compact", "medium", "tall").forEach { option ->
+                    FilterChip(selected = height == option, onClick = { height = option; prefs.setWidgetHeight(option) }, label = {
+                        Text(option.replaceFirstChar { it.uppercase() })
+                    })
+                }
+            }
+            Text("Translucent card background: " + (opacity * 100).toInt() + "%")
+            Slider(value = opacity, onValueChange = { opacity = it.coerceIn(0f, .4f); prefs.setWidgetCardOpacity(opacity) }, valueRange = 0f..0.4f)
+            OutlinedButton(onClick = {
+                prefs.resetWidgetSettings()
+                pages = prefs.enabledWidgetPages(); order = prefs.widgetPageOrder()
+                height = prefs.widgetHeight(); opacity = prefs.widgetCardOpacity()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Reset widgets to defaults") }
+            OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth()) { Text("Add Android system widget") }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text("Notification previews", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Show previews under favorites", modifier = Modifier.weight(1f))
-                Switch(notificationPreviews, {
-                    notificationPreviews = it
-                    prefs.setNotificationPreviews(it)
-                    if (it && !notificationAccess) openNotificationSettings(context)
-                })
+            SettingSwitch("Show previews under favorites", notificationPreviews) {
+                notificationPreviews = it; prefs.setNotificationPreviews(it)
+                if (it && !notificationAccess) openNotificationSettings(context)
             }
-            Text(
-                if (notificationAccess) "Notification access: enabled"
-                else "Notification access: not granted",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = { openNotificationSettings(context) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Grant notification access") }
-            Spacer(Modifier.height(8.dp))
+            Text(if (notificationAccess) "Notification access: enabled" else "Notification access: not granted",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { openNotificationSettings(context); notificationAccess = isNotificationAccessGranted(context) },
+                modifier = Modifier.fillMaxWidth()) { Text("Grant notification access") }
+
             if (hiddenPackages.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 Text("Hidden apps", style = MaterialTheme.typography.titleMedium)
                 hiddenPackages.sorted().forEach { packageName ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -92,20 +158,15 @@ fun LauncherSettingsSheet(
             Text("Swipe right app")
             AppChoiceField(value = right, apps = labels, onChange = { right = it; prefs.setShortcuts(left, right) })
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onRequestAccessibility, modifier = Modifier.fillMaxWidth()) {
-                Text("Enable lock-screen and notification gestures")
-            }
+            Button(onClick = onRequestAccessibility, modifier = Modifier.fillMaxWidth()) { Text("Enable lock-screen and notification gestures") }
             OutlinedButton(onClick = {
                 backup = prefs.exportJson()
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("LauncherApp backup", backup))
                 Toast.makeText(context, "Backup copied to clipboard", Toast.LENGTH_SHORT).show()
             }, modifier = Modifier.fillMaxWidth()) { Text("Copy JSON backup") }
-            OutlinedTextField(
-                value = backup, onValueChange = { backup = it },
-                modifier = Modifier.fillMaxWidth(), minLines = 4,
-                label = { Text("Paste backup JSON here to restore") }
-            )
+            OutlinedTextField(value = backup, onValueChange = { backup = it }, modifier = Modifier.fillMaxWidth(),
+                minLines = 4, label = { Text("Paste backup JSON here to restore") })
             Button(onClick = {
                 val ok = prefs.importJson(backup)
                 Toast.makeText(context, if (ok) "Settings restored" else "Invalid backup JSON", Toast.LENGTH_SHORT).show()
@@ -115,15 +176,20 @@ fun LauncherSettingsSheet(
     }
 }
 
+@Composable
+private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
 private fun isNotificationAccessGranted(context: Context): Boolean =
     NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
 private fun openNotificationSettings(context: Context) {
     runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure {
         Toast.makeText(context, "Open Android Settings to grant notification access", Toast.LENGTH_LONG).show()
     }
@@ -134,11 +200,8 @@ private fun openNotificationSettings(context: Context) {
 private fun AppChoiceField(value: String, apps: List<String>, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = value, onValueChange = onChange, readOnly = true,
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
-            label = { Text("App component (empty = none)") }
-        )
+        OutlinedTextField(value = value, onValueChange = onChange, readOnly = true,
+            modifier = Modifier.fillMaxWidth().menuAnchor(), label = { Text("App component (empty = none)") })
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text("None") }, onClick = { onChange(""); expanded = false })
             apps.forEach { component ->
