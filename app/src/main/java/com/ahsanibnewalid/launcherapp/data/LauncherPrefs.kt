@@ -17,7 +17,10 @@ class LauncherPrefs(context: Context) {
     fun setPinned(value: List<String>) { p.edit().putStringSet("favorite_apps", value.distinct().toSet()).apply() }
 
     fun mood(): Mood = runCatching { Mood.valueOf(p.getString("active_mood", "DAILY") ?: "DAILY") }.getOrDefault(Mood.DAILY)
-    fun setMood(value: Mood) {\n        if (!p.getBoolean("mood_pins_initialized_" + value.key, false)) setMoodPins(value, pinned())\n        p.edit().putString("active_mood", value.name).apply()\n    }
+    fun setMood(value: Mood) {
+        if (!p.getBoolean("mood_pins_initialized_" + value.key, false)) setMoodPins(value, pinned())
+        p.edit().putString("active_mood", value.name).apply()
+    }
     fun moodPins(mood: Mood): List<String> {
         val json = runCatching { JSONObject(p.getString("mood_pins", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val array = json.optJSONArray(mood.key) ?: return emptyList()
