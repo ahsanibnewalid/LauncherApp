@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -83,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import com.ahsanibnewalid.launcherapp.data.AppRepository
 import com.ahsanibnewalid.launcherapp.data.LauncherAppInfo
 import com.ahsanibnewalid.launcherapp.data.LauncherPrefs
+import com.ahsanibnewalid.launcherapp.IconPackManager
 import com.ahsanibnewalid.launcherapp.ui.LauncherSettingsSheet
 import com.ahsanibnewalid.launcherapp.data.LauncherPrefs.Mood
 import androidx.core.content.ContextCompat
@@ -95,8 +95,6 @@ import kotlin.math.exp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
 
 class MainActivity : ComponentActivity() {
     private lateinit var repository: AppRepository
@@ -241,51 +239,59 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (!drawerOpen) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 22.dp)
-                    .pointerInput(apps, favorites) {
-                        var dx = 0f
-                        var dy = 0f
-                        detectDragGestures(
-                            onDrag = { change, amount -> dx += amount.x; dy += amount.y; change.consume() },
-                            onDragEnd = {
-                                when {
-                                    dy < -55f -> drawerOpen = true
-                                    dy > 65f -> if (!LockScreenAccessibilityService.notifications()) requestAccessibility(context)
-                                    dx < -65f -> launchComponent(prefs.leftShortcut())
-                                    dx > 65f -> launchComponent(prefs.rightShortcut())
-                                }
-                                dx = 0f; dy = 0f
-                            },
-                            onDragCancel = { dx = 0f; dy = 0f }
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = {
-                            if (!LockScreenAccessibilityService.lock()) requestAccessibility(context)
-                        })
-                    }
-                    .padding(top = 18.dp),
+                Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(top = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text("⚙", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { settingsOpen = true }.padding(10.dp))
                 }
                 Spacer(Modifier.height(8.dp))
-                HeaderWidgetPager(
-                    prefs = prefs,
-                    helper = widgetHostHelper,
-                    widgetCounter = refreshWidgetCounter,
-                    onClock = { openClock(context) },
-                    onDate = { openCalendar(context) },
-                    onLongPress = { selectedMoodDialog = true }
-                )
+                Box(
+                    Modifier.fillMaxWidth()
+                        .pointerInput(apps, favorites) {
+                            var dx = 0f
+                            var dy = 0f
+                            detectDragGestures(
+                                onDrag = { change, amount ->
+                                    dx += amount.x
+                                    dy += amount.y
+                                    if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) change.consume()
+                                },
+                                onDragEnd = {
+                                    when {
+                                        dy < -55f -> drawerOpen = true
+                                        dy > 65f -> if (!LockScreenAccessibilityService.notifications()) requestAccessibility(context)
+                                        dx < -65f -> launchComponent(prefs.leftShortcut())
+                                        dx > 65f -> launchComponent(prefs.rightShortcut())
+                                    }
+                                    dx = 0f
+                                    dy = 0f
+                                },
+                                onDragCancel = { dx = 0f; dy = 0f }
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = {
+                                if (!LockScreenAccessibilityService.lock()) requestAccessibility(context)
+                            })
+                        }
+                ) {
+                    HeaderWidgetPager(
+                        prefs = prefs,
+                        helper = widgetHostHelper,
+                        widgetCounter = refreshWidgetCounter,
+                        onClock = { openClock(context) },
+                        onDate = { openCalendar(context) },
+                        onLongPress = { selectedMoodDialog = true }
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 28.dp, end = 12.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(favorites, key = { it.componentName.flattenToString() }) { app ->
+                    items(favorites, key = { it.packageName }, contentType = { "app_item" }) { app ->
                         val key = app.componentName.flattenToString()
                         val preview = if (prefs.notificationPreviews()) notificationPreviews[app.packageName] else null
                         Column {
@@ -441,7 +447,7 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 title = { Text("Edit Pop-Up Folder") },
                 text = {
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(apps.filterNot { it.componentName == favorite.componentName }, key = { it.componentName.flattenToString() }) { child ->
+                        items(apps.filterNot { it.componentName == favorite.componentName }, key = { it.packageName }, contentType = { "app_item" }) { child ->
                             val childKey = child.componentName.flattenToString()
                             Row(Modifier.fillMaxWidth().clickable {
                                 folderSelection = if (childKey in folderSelection) folderSelection - childKey else folderSelection + childKey
@@ -569,7 +575,7 @@ private fun AlphabetIndexBar(
                     .width(190.dp).heightIn(max = 210.dp), shape = RoundedCornerShape(16.dp),
                     color = Color(0xE91B2029), tonalElevation = 6.dp) {
                     LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                        items(suggestions, key = { it.componentName.flattenToString() }) { app ->
+                        items(suggestions, key = { it.packageName }, contentType = { "app_item" }) { app ->
                             Row(Modifier.fillMaxWidth().clickable { onLaunch(app) }.padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 AppIconImage(app, repository, 25, monochrome)
@@ -767,7 +773,7 @@ private fun AndroidWidgetsPage(helper: WidgetHostHelper, widgetCounter: Int) {
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ids, key = { it }) { id ->
+            items(ids, key = { it }, contentType = { "android_widget" }) { id ->
                 HostedAndroidWidget(helper, id, Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 230.dp))
             }
         }
@@ -859,7 +865,7 @@ private fun DrawerContent(
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                items(apps, key = { it.componentName.flattenToString() }) { app ->
+                items(apps, key = { it.packageName }, contentType = { "app_item" }) { app ->
                     DrawerAppRow(app, labelOverrides[app.componentName.flattenToString()] ?: app.label, repository, monochromeIcons, onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
                 }
             }
@@ -889,14 +895,34 @@ private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: App
 
 @Composable
 private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: Int, monochrome: Boolean = false) {
-    val icon: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, key1 = app.componentName) {
-        val drawable = repository.loadIcon(app)
-        value = drawable?.let { drawableToBitmap(it) }
+    val context = LocalContext.current
+    var icon by remember(app.packageName, app.activityName) {
+        mutableStateOf(IconPackManager.peek(app))
     }
-    val resolvedIcon: ImageBitmap? = icon
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
-        if (resolvedIcon != null) Image(bitmap = resolvedIcon, contentDescription = app.label, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit, colorFilter = if (monochrome) ColorFilter.tint(Color.White) else null)
-        else Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 19.sp)
+    LaunchedEffect(app.packageName, app.activityName) {
+        if (icon == null) {
+            icon = withContext(Dispatchers.IO) {
+                IconPackManager.load(context.applicationContext, app)
+            }
+        }
+    }
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = .13f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val resolved = icon
+        if (resolved != null) {
+            Image(
+                bitmap = resolved,
+                contentDescription = app.label,
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+                contentScale = ContentScale.Fit,
+                colorFilter = if (monochrome) ColorFilter.tint(Color.White) else null
+            )
+        } else {
+            Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 19.sp)
+        }
     }
 }
 
@@ -923,16 +949,4 @@ private fun AppActionsDialog(
     )
 }
 
-private suspend fun drawableToBitmap(drawable: Drawable): ImageBitmap? = withContext(Dispatchers.Main) {
-    runCatching {
-        val w = drawable.intrinsicWidth.coerceIn(1, 160)
-        val h = drawable.intrinsicHeight.coerceIn(1, 160)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        val old = drawable.bounds
-        drawable.setBounds(0, 0, w, h)
-        drawable.draw(canvas)
-        drawable.bounds = old
-        bitmap.asImageBitmap()
-    }.getOrNull()
-}
+
