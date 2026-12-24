@@ -1,5 +1,7 @@
 package com.ahsanibnewalid.launcherapp
 
+import android.app.AlarmManager
+import android.os.BatteryManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -15,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +25,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.safeDrawing
@@ -42,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +73,8 @@ import com.ahsanibnewalid.launcherapp.ui.LauncherSettingsSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,6 +115,12 @@ private fun LauncherScreen(repository: AppRepository) {
     var selected by remember { mutableStateOf<LauncherAppInfo?>(null) }
     var renameTarget by remember { mutableStateOf<LauncherAppInfo?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var popupTarget by remember { mutableStateOf<LauncherAppInfo?>(null) }
+    var folderEditorTarget by remember { mutableStateOf<LauncherAppInfo?>(null) }
+    var folderSelection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingSection by remember { mutableStateOf("") }
+    val notificationPreviews by LauncherNotificationService.previews.collectAsState()
+    val popupFolders = remember(refreshVersion) { prefs.popupFolders() }
     var refreshVersion by remember { mutableIntStateOf(0) }
     val pinned = remember(refreshVersion) { prefs.pinned() }
     val hidden = remember(refreshVersion) { prefs.hidden() }
@@ -220,7 +235,8 @@ private fun LauncherScreen(repository: AppRepository) {
                 Spacer(Modifier.height(18.dp))
                 ClockWidget(
                     onClock = { openClock(context) },
-                    onDate = { openCalendar(context) }
+                    onDate = { openCalendar(context) },
+                    modifier = Modifier.align(Alignment.Start).padding(start = 28.dp)
                 )
                 Spacer(Modifier.height(58.dp))
                 Column(
@@ -228,32 +244,39 @@ private fun LauncherScreen(repository: AppRepository) {
                     horizontalAlignment = Alignment.Start
                 ) {
                     favorites.forEachIndexed { index, app ->
+                        val key = app.componentName.flattenToString()
+                        val preview = if (prefs.notificationPreviews()) notificationPreviews[app.packageName] else null
                         Row(
                             modifier = Modifier.fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { launch(app) },
-                                    onLongClick = { selected = app }
-                                )
-                                .padding(vertical = 12.dp),
+                                .pointerInput(app, preview) {
+                                    var drag = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, amount -> drag += amount; change.consume() },
+                                        onDragEnd = {
+                                            when {
+                                                drag > 48f -> popupTarget = app
+                                                drag < -48f && preview != null -> LauncherNotificationService.dismiss(app.packageName)
+                                            }
+                                            drag = 0f
+                                        },
+                                        onDragCancel = { drag = 0f }
+                                    )
+                                }
+                                .combinedClickable(onClick = { launch(app) }, onLongClick = { selected = app })
+                                .padding(vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AppIconImage(app, repository, 27, monochromeIcons)
                             Spacer(Modifier.width(16.dp))
-                            Text(
-                                text = labels[app.componentName.flattenToString()] ?: app.label,
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(labels[key] ?: app.label, color = Color.White, fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f), 3f)))
+                                if (preview != null) Text(preview.displayText, color = Color.White.copy(alpha = .58f),
+                                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        if (index != favorites.lastIndex) {
-                            Box(
-                                Modifier.fillMaxWidth().height(0.5.dp)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                            )
-                        }
+                        if (index != favorites.lastIndex) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
                     }
                     if (favorites.isEmpty()) {
                         Text(
@@ -342,26 +365,25 @@ private fun openCalendar(context: Context) {
 }
 
 @Composable
-private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit) {
+@Composable
+private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
-    val hours = remember(now) { SimpleDateFormat("HH", Locale.getDefault()).format(Date(now)) }
-    val minutes = remember(now) { SimpleDateFormat("mm", Locale.getDefault()).format(Date(now)) }
-    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            modifier = Modifier
-                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClock)
-                .padding(horizontal = 34.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(hours, color = Color.White, fontSize = 54.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold)
-            Text(minutes, color = Color.White, fontSize = 54.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(date, color = Color.White.copy(alpha = 0.66f), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDate))
+    val time = remember(now) { SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(now)) }
+    val date = remember(now) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(now)) }
+    val battery = remember(now) {
+        (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+    }
+    val alarm = remember(now) {
+        runCatching { (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime }
+            .getOrNull()?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) }
+    }
+    Column(modifier = modifier, horizontalAlignment = Alignment.Start) {
+        Text(time, color = Color.White, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+        Text(date, color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onDate))
+        val details = listOfNotNull(battery?.let { "$it% battery" }, alarm?.let { "Alarm $it" }).joinToString("  ·  ")
+        if (details.isNotBlank()) Text(details, color = Color.White.copy(alpha = .48f), fontSize = 11.sp)
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
