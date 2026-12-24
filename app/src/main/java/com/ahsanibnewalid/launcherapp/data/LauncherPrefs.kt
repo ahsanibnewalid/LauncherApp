@@ -26,13 +26,14 @@ class LauncherPrefs(context: Context) {
     fun setMoodPins(mood: Mood, components: List<String>) {
         val json = runCatching { JSONObject(p.getString("mood_pins", "{}") ?: "{}") }.getOrDefault(JSONObject())
         json.put(mood.key, JSONArray(components.distinct()))
-        p.edit().putString("mood_pins", json.toString()).apply()
+        p.edit().putString("mood_pins", json.toString()).putBoolean("mood_pins_initialized_" + mood.key, true).apply()
     }
     fun effectivePins(): List<String> {
         val selected = mood()
-        val custom = moodPins(selected)
-        val source = if (custom.isNotEmpty()) custom else pinned()
-        return source.take(if (unlimitedFavorites()) Int.MAX_VALUE else favoritesLimit().coerceAtMost(selected.defaultLimit.takeIf { p.getBoolean("mood_limit_enabled", false) } ?: favoritesLimit()))
+        val configured = p.getBoolean("mood_pins_initialized_" + selected.key, false)
+        val source = if (configured) moodPins(selected) else pinned()
+        val limit = if (moodLimitEnabled()) favoritesLimit().coerceAtMost(selected.defaultLimit) else favoritesLimit()
+        return source.take(if (unlimitedFavorites()) Int.MAX_VALUE else limit)
     }
 
     fun favoritesLimit(): Int = p.getInt("favorites_limit", 8).coerceIn(3, 15)
@@ -146,6 +147,9 @@ class LauncherPrefs(context: Context) {
             .putStringSet("favorite_apps", pinList.toSet())
             .putString("active_mood", runCatching { Mood.valueOf(root.optString("mood", "DAILY")).name }.getOrDefault("DAILY"))
             .putString("mood_pins", moods.toString())
+            .putBoolean("mood_pins_initialized_focus", moodPinsObject.has("focus"))
+            .putBoolean("mood_pins_initialized_daily", moodPinsObject.has("daily"))
+            .putBoolean("mood_pins_initialized_work", moodPinsObject.has("work"))
             .putInt("favorites_limit", root.optInt("favoritesLimit", 8).coerceIn(3, 15))
             .putBoolean("favorites_unlimited", root.optBoolean("unlimitedFavorites", false))
             .putBoolean("mood_limit_enabled", root.optBoolean("moodLimitEnabled", true))
