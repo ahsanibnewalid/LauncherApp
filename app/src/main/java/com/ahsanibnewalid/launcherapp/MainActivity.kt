@@ -988,7 +988,7 @@ private fun DrawerContent(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).clip(RoundedCornerShape(15.dp))
-                .background(Color.White.copy(alpha = .13f)).padding(horizontal = 15.dp, vertical = 14.dp),
+                .background(Color.White.copy(alpha = .13f)).border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f), RoundedCornerShape(15.dp)).padding(horizontal = 15.dp, vertical = 14.dp),
             decorationBox = { inner -> Box { if (query.isEmpty()) Text("Search apps", color = Color.White.copy(alpha = .55f)); inner() } }
         )
         Spacer(Modifier.height(8.dp))
@@ -1046,30 +1046,44 @@ private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: App
 @Composable
 private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: Int, monochrome: Boolean = false) {
     val context = LocalContext.current
+    val prefs = remember(context) { LauncherPrefs(context) }
+    if (!prefs.showAppIcons()) return
+    val mask = prefs.iconMask()
+    val iconShape = when (mask) {
+        "circle" -> CircleShape
+        "squircle" -> RoundedCornerShape(28)
+        else -> RoundedCornerShape(14)
+    }
     var icon by remember(app.packageName, app.activityName) {
         mutableStateOf(IconPackManager.peek(app))
     }
     LaunchedEffect(app.packageName, app.activityName) {
-        if (icon == null) {
-            icon = IconPackManager.load(context.applicationContext, app)
-        }
+        if (icon == null) icon = IconPackManager.load(context.applicationContext, app)
     }
-    Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = .13f)),
-        contentAlignment = Alignment.Center
-    ) {
-        val resolved = icon
-        if (resolved != null) {
-            Image(
-                bitmap = resolved,
-                contentDescription = app.label,
-                modifier = Modifier.fillMaxSize().padding(4.dp),
-                contentScale = ContentScale.Fit,
-                colorFilter = if (monochrome) ColorFilter.tint(Color.White) else null
-            )
-        } else {
-            Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 19.sp)
+    val iconDp = prefs.iconSize().dp
+    if (mask == "dots") {
+        Box(Modifier.size(iconDp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size((iconDp * .42f)).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary))
+        }
+    } else {
+        Box(
+            Modifier.size(iconDp).clip(iconShape)
+                .background(Color.White.copy(alpha = .13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            val resolved = icon
+            if (resolved != null) {
+                Image(
+                    bitmap = resolved,
+                    contentDescription = app.label,
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = if (monochrome || mask == "monochrome") ColorFilter.tint(Color.White) else null
+                )
+            } else {
+                Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 19.sp)
+            }
         }
     }
 }
