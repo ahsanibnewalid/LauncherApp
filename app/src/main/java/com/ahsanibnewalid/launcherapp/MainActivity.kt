@@ -1050,7 +1050,8 @@ private fun DrawerAppRow(app: LauncherAppInfo, title: String, repository: AppRep
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LauncherAppTile(app: LauncherAppInfo, title: String, repository: AppRepository, compact: Boolean, monochrome: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val prefs = remember { LauncherPrefs(LocalContext.current) }
+    val context = LocalContext.current
+    val prefs = remember(context) { LauncherPrefs(context) }
     val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)); else -> FontFamily.Default }
     Column(Modifier.width(if (compact) 66.dp else 78.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AppIconImage(app, repository, if (compact) 52 else 46, monochrome)
