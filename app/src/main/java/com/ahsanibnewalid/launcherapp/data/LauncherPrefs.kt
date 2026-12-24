@@ -35,8 +35,12 @@ class LauncherPrefs(context: Context) {
         val selected = mood()
         val configured = p.getBoolean("mood_pins_initialized_" + selected.key, false)
         val source = if (configured) moodPins(selected) else pinned()
-        val limit = if (moodLimitEnabled()) favoritesLimit().coerceAtMost(selected.defaultLimit) else favoritesLimit()
-        return source.take(if (unlimitedFavorites()) Int.MAX_VALUE else limit)
+        val limit = when {
+            moodLimitEnabled() -> favoritesLimit().coerceAtMost(selected.defaultLimit)
+            unlimitedFavorites() -> Int.MAX_VALUE
+            else -> favoritesLimit()
+        }
+        return source.take(limit)
     }
 
     fun favoritesLimit(): Int = p.getInt("favorites_limit", 8).coerceIn(3, 15)
