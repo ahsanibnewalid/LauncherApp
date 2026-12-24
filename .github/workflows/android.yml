@@ -102,10 +102,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: launcher-v${{ github.run_number }}
-          name: LauncherApp 1.0.${{ github.run_number }}
+          name: ORP Launcher 1.0.${{ github.run_number }}
           body: |
-            Automated signed LauncherApp release.
+            Automated signed ORP Launcher release.
 
-            Install this update from LauncherApp's in-app update prompt. Android will ask for installation approval when required.
+            Install this update from ORP Launcher's in-app update prompt. Android will ask for installation approval when required.
           files: release-assets/*.apk
           make_latest: true
