@@ -80,14 +80,14 @@ object LauncherUpdater {
 
     fun enqueueDownload(context: Context, release: LauncherRelease): Long {
         val request = DownloadManager.Request(Uri.parse(release.downloadUrl))
-            .setTitle("LauncherApp update")
+            .setTitle("ORP Launcher update")
             .setDescription("Downloading ${release.versionName}")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
             .setDestinationInExternalFilesDir(
-                context, Environment.DIRECTORY_DOWNLOADS, "LauncherApp-${release.versionCode}.apk"
+                context, Environment.DIRECTORY_DOWNLOADS, "ORP-Launcher-${release.versionCode}.apk"
             )
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         return manager.enqueue(request)
