@@ -86,9 +86,7 @@ import com.ahsanibnewalid.launcherapp.IconPackManager
 import com.ahsanibnewalid.launcherapp.ui.LauncherSettingsSheet
 import com.ahsanibnewalid.launcherapp.data.LauncherPrefs.Mood
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
@@ -914,9 +912,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
     }
     LaunchedEffect(app.packageName, app.activityName) {
         if (icon == null) {
-            icon = withContext(Dispatchers.IO) {
-                IconPackManager.load(context.applicationContext, app)
-            }
+            icon = IconPackManager.load(context.applicationContext, app)
         }
     }
     Box(
