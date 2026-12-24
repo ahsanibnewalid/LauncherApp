@@ -878,10 +878,12 @@ private fun ClockWidget(prefs: LauncherPrefs, onClock: () -> Unit, onDate: () ->
     }
     val alarm = remember(now) {
         runCatching { (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime }
-            .getOrNull()?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) }
+            .getOrNull()?.let { SimpleDateFormat(if (prefs.use24HourClock()) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(it)) }
     }
     val scale = when (prefs.clockScale()) { "small" -> .72f; "medium" -> .86f; else -> 1f }
     val clockSize = (48f * scale).sp
+    val clockTextColor = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
+    val clockFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL)); else -> FontFamily.Default }
     if (prefs.clockStyle() != "hidden") {
         Column(modifier = modifier, horizontalAlignment = if (prefs.clockStyle() == "outlined") Alignment.CenterHorizontally else Alignment.Start) {
             when (prefs.clockStyle()) {
@@ -891,12 +893,12 @@ private fun ClockWidget(prefs: LauncherPrefs, onClock: () -> Unit, onDate: () ->
                 }
                 "outlined" -> Surface(shape = RoundedCornerShape(16.dp), color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(time, color = Color.White, fontSize = clockSize, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+                        Text(time, color = clockTextColor, fontFamily = clockFont, fontSize = clockSize, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
                         if (prefs.showClockDate()) Text(date, color = Color.White.copy(alpha = .72f), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDate))
                     }
                 }
                 else -> {
-                    Text(time, color = Color.White, fontSize = clockSize, lineHeight = (52f * scale).sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+                    Text(time, color = clockTextColor, fontFamily = clockFont, fontSize = clockSize, lineHeight = (52f * scale).sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
                     if (prefs.showClockDate()) Text(date, color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onDate))
                 }
             }
