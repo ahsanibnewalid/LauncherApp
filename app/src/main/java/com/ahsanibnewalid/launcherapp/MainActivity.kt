@@ -372,9 +372,9 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                                 AppIconImage(app, repository, 27, monochromeIcons)
                                 Spacer(Modifier.width(16.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(labels[key] ?: app.label, color = Color.White, fontSize = 16.sp,
+                                    Text(labels[key] ?: app.label, color = primaryText, fontSize = prefs.appLabelSize().sp, fontFamily = labelFont,
                                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f), 3f)))
+                                        style = androidx.compose.ui.text.TextStyle(shadow = if (shadowBlur > 0f) Shadow(Color.Black.copy(alpha = if (prefs.textShadow() == "strong") .9f else .55f), Offset(0f, 1.5f), shadowBlur) else Shadow(Color.Transparent, Offset.Zero, 0f)))
                                     if (preview != null) Text(preview.displayText, color = Color.White.copy(alpha = .58f),
                                         fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -391,12 +391,14 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
                 Spacer(Modifier.height(18.dp))
             }
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (drawerOpen) 0f else prefs.dim()))) {}
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (drawerOpen) 0f else prefs.dim().coerceIn(0f, .85f)))) {}
         if (!drawerOpen) {
             AlphabetIndexBar(
                 apps = visibleApps,
                 repository = repository,
                 monochrome = monochromeIcons,
+                accent = accentColor,
+                textColor = primaryText,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp, top = 48.dp, bottom = 48.dp),
                 onLaunch = ::launch,
                 onSelect = { entry ->
