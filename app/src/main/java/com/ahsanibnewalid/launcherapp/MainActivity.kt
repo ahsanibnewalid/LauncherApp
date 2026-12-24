@@ -168,7 +168,6 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     val prefs = remember { LauncherPrefs(context) }
     val accentColor = MaterialTheme.colorScheme.primary
     val primaryText = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
-    val secondaryText = primaryText.copy(alpha = .68f)
     val labelFont = when (prefs.fontStyle()) { "mono" -> FontFamily.Monospace; "serif" -> FontFamily.Serif; "rounded" -> FontFamily.SansSerif; else -> FontFamily.Default }
     val shadowBlur = when (prefs.textShadow()) { "off" -> 0f; "strong" -> 6f; else -> 3f }
     val rowVerticalPadding = when (prefs.rowSpacing()) { "compact" -> 6.dp; "relaxed" -> 16.dp; else -> 11.dp }
@@ -1060,7 +1059,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
     val iconShape = when (mask) {
         "circle" -> CircleShape
         "squircle" -> RoundedCornerShape(28.dp)
-        else -> RoundedCornerShape(14)
+        else -> RoundedCornerShape(14.dp)
     }
     var icon by remember(app.packageName, app.activityName) {
         mutableStateOf(IconPackManager.peek(app))
