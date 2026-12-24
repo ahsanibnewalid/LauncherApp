@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LauncherScreen(repository: AppRepository) {
     val context = LocalContext.current
