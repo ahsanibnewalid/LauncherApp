@@ -103,6 +103,30 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun launcherColorScheme(context: Context, prefs: LauncherPrefs): ColorScheme {
+    if (prefs.accentPreset() == "wallpaper" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        return dynamicDarkColorScheme(context)
+    }
+    val accent = when (prefs.accentPreset()) {
+        "white" -> Color(0xFFF5F7FA)
+        "cyan" -> Color(0xFF35D9FF)
+        "amber" -> Color(0xFFFFBD59)
+        "lavender" -> Color(0xFFC5A5FF)
+        else -> Color(0xFF75F2C2)
+    }
+    return darkColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF07110E),
+        secondary = accent.copy(alpha = .82f),
+        onSecondary = Color(0xFF07110E),
+        tertiary = accent.copy(alpha = .72f),
+        background = Color(0xFF090C11),
+        surface = Color(0xFF111720),
+        onSurface = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White,
+        onBackground = if (prefs.textTone() == "cream") Color(0xFFFFF1DC) else Color.White
+    )
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var repository: AppRepository
     private lateinit var widgetHostHelper: WidgetHostHelper
