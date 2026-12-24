@@ -91,6 +91,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -334,10 +335,13 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
         if (!drawerOpen) {
             AlphabetIndexBar(
                 apps = visibleApps,
+                repository = repository,
+                monochrome = monochromeIcons,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp, top = 48.dp, bottom = 48.dp),
+                onLaunch = ::launch,
                 onSelect = { entry ->
                     when (entry) {
-                        "☆" -> Unit
+                        "☆" -> { drawerOpen = false; pendingSection = "" }
                         "○" -> { pendingSection = ""; drawerOpen = true }
                         else -> { pendingSection = entry; drawerOpen = true }
                     }
@@ -477,245 +481,104 @@ private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHo
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlphabetIndexBar(
     apps: List<LauncherAppInfo>,
+    repository: AppRepository,
+    monochrome: Boolean,
     modifier: Modifier = Modifier,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onLaunch: (LauncherAppInfo) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val entries = remember(apps) {
         listOf("☆") + apps.mapNotNull { it.label.firstOrNull()?.uppercaseChar()?.toString() }
-            .filter { it in "A".."Z" }.distinct().sorted() + "○"
+            .filter { it.length == 1 && it[0] in 'A'..'Z' }.distinct().sorted() + "○"
     }
     var active by remember { mutableIntStateOf(-1) }
     var previewY by remember { mutableFloatStateOf(0f) }
+    var anchorY by remember { mutableFloatStateOf(0f) }
+    val activeLetter = entries.getOrNull(active).orEmpty()
+    val suggestions = remember(apps, activeLetter) {
+        if (activeLetter.length == 1 && activeLetter[0] in 'A'..'Z') apps
+            .filter { it.label.startsWith(activeLetter, ignoreCase = true) }
+            .sortedBy { it.label.lowercase(Locale.getDefault()) } else emptyList()
+    }
     BoxWithConstraints(
-        modifier = modifier.width(28.dp).fillMaxHeight().pointerInput(entries) {
+        modifier = modifier.width(32.dp).fillMaxHeight().pointerInput(entries, apps) {
+            var dragX = 0f
             fun update(y: Float) {
                 val next = ((y / size.height.coerceAtLeast(1) * entries.size).toInt()).coerceIn(0, entries.lastIndex)
                 if (next != active) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 active = next
                 previewY = y
             }
-            detectVerticalDragGestures(
-                onDragStart = { update(it.y) },
-                onVerticalDrag = { change, _ -> update(change.position.y); change.consume() },
-                onDragEnd = { if (active >= 0) onSelect(entries[active]); active = -1 },
+            detectDragGestures(
+                onDragStart = { offset -> dragX = 0f; anchorY = offset.y; update(offset.y) },
+                onDrag = { change, amount ->
+                    dragX += amount.x
+                    previewY = change.position.y
+                    if (dragX > -40.dp.toPx()) update(change.position.y)
+                    change.consume()
+                },
+                onDragEnd = {
+                    val entry = entries.getOrNull(active)
+                    if (entry != null) {
+                        if (dragX < -40.dp.toPx() && entry.length == 1 && entry[0] in 'A'..'Z') {
+                            val matches = apps.filter { it.label.startsWith(entry, ignoreCase = true) }
+                                .sortedBy { it.label.lowercase(Locale.getDefault()) }
+                            if (matches.isNotEmpty()) {
+                                val rowHeight = 42.dp.toPx()
+                                val cardHeight = minOf(matches.size, 5) * rowHeight
+                                val top = (anchorY - 60.dp.toPx()).coerceIn(0f, (size.height - cardHeight).coerceAtLeast(0f))
+                                val index = ((previewY - top) / rowHeight).toInt().coerceIn(0, minOf(matches.lastIndex, 4))
+                                onLaunch(matches[index])
+                            } else onSelect(entry)
+                        } else onSelect(entry)
+                    }
+                    active = -1
+                },
                 onDragCancel = { active = -1 }
             )
         }
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
             entries.forEachIndexed { index, entry ->
-                val distance = if (active < 0) 10 else abs(index - active)
-                val waveOffset by animateDpAsState(
-                    targetValue = when (distance) { 0 -> (-17).dp; 1 -> (-10).dp; 2 -> (-4).dp; else -> 0.dp },
-                    label = "alphabet-wave"
-                )
-                Text(entry, color = if (index == active) Color.White else Color.White.copy(alpha = .66f),
-                    fontSize = if (index == active) 14.sp else 10.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.offset(x = waveOffset))
+                val distance = if (active < 0) 99 else abs(index - active)
+                val wave = if (active < 0) 0f else 48f * exp(-(distance * distance) / (2f * 2.1f * 2.1f))
+                val offset by animateDpAsState(targetValue = (-wave).dp, label = "wide-alphabet-wave")
+                Text(entry, color = if (index == active) Color.White else Color.White.copy(alpha = .72f),
+                    fontSize = when (distance) { 0 -> 18.sp; 1 -> 14.sp; 2 -> 12.sp; else -> 10.sp },
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(x = offset))
             }
         }
         if (active >= 0) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val y = with(density) { (previewY - 24.dp.toPx()).toDp().coerceIn(0.dp, maxHeight - 48.dp) }
-            Box(Modifier.align(Alignment.TopCenter).offset(y = y).offset(x = (-66).dp)
-                .clip(RoundedCornerShape(18.dp)).background(Color(0xE6262C37)).padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Text(entries[active], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            val bubbleY = with(density) { (previewY - 22.dp.toPx()).toDp().coerceIn(0.dp, (maxHeight - 48.dp).coerceAtLeast(0.dp)) }
+            Box(Modifier.align(Alignment.TopCenter).offset(x = (-70).dp, y = bubbleY)
+                .clip(RoundedCornerShape(18.dp)).background(Color(0xE6262C37)).padding(horizontal = 17.dp, vertical = 10.dp)) {
+                Text(activeLetter, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HeaderWidgetPager(
-    prefs: LauncherPrefs,
-    helper: WidgetHostHelper,
-    widgetCounter: Int,
-    onClock: () -> Unit,
-    onDate: () -> Unit,
-    onLongPress: () -> Unit
-) {
-    val enabled = prefs.enabledWidgetPages()
-    val order = prefs.widgetPageOrder()
-    val pageKeys = remember(enabled, order, widgetCounter) {
-        listOf("clock") + order.filter { it != "clock" && it in enabled && it in setOf("media", "utilities", "scratchpad", "android") }.distinct()
-    }
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageKeys.size })
-    val height = when (prefs.widgetHeight()) { "compact" -> 142.dp; "tall" -> 244.dp; else -> 190.dp }
-    val cardColor = Color.White.copy(alpha = prefs.widgetCardOpacity())
-    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().height(height),
-            pageSpacing = 10.dp,
-            key = { pageKeys[it] }
-        ) { page ->
-            Box(
-                Modifier.fillMaxSize()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(cardColor)
-                    .combinedClickable(onClick = {}, onLongClick = onLongPress)
-                    .padding(16.dp)
-            ) {
-                when (pageKeys[page]) {
-                    "clock" -> ClockWidget(
-                        onClock = onClock,
-                        onDate = onDate,
-                        modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart)
-                    )
-                    "media" -> MediaControllerWidget()
-                    "utilities" -> QuickUtilitiesWidget()
-                    "scratchpad" -> ScratchpadWidget(prefs)
-                    "android" -> AndroidWidgetsPage(helper, widgetCounter)
+            if (suggestions.isNotEmpty()) {
+                val cardHeight = (minOf(suggestions.size, 5) * 42).dp
+                val cardTop = with(density) {
+                    (anchorY - 60.dp.toPx()).toDp().coerceIn(0.dp, (maxHeight - cardHeight).coerceAtLeast(0.dp))
                 }
-            }
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            pageKeys.indices.forEach { index ->
-                Box(
-                    Modifier.padding(horizontal = 3.dp).size(if (pagerState.currentPage == index) 7.dp else 5.dp)
-                        .clip(CircleShape).background(Color.White.copy(alpha = if (pagerState.currentPage == index) .95f else .35f))
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MediaControllerWidget() {
-    val context = LocalContext.current
-    var controller by remember { mutableStateOf<MediaController?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val found = runCatching {
-                val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-                manager.getActiveSessions(ComponentName(context, LauncherNotificationService::class.java)).firstOrNull()
-            }.getOrNull()
-            controller = found
-            refresh++
-            delay(1800)
-        }
-    }
-    val active = remember(controller, refresh) { controller }
-    val title = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "No active media"
-    val artist = active?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
-    val playing = active?.playbackState?.state == PlaybackState.STATE_PLAYING
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text("NOW PLAYING", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(artist.ifBlank { "Connect a media session" }, color = Color.White.copy(alpha = .65f), fontSize = 12.sp, maxLines = 1)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("◀", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { runCatching { active?.transportControls?.skipToPrevious() } })
-            Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable {
-                runCatching { if (playing) active?.transportControls?.pause() else active?.transportControls?.play() }
-            })
-            Text("▶|", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { runCatching { active?.transportControls?.skipToNext() } })
-        }
-    }
-}
-
-@Composable
-private fun QuickUtilitiesWidget() {
-    val context = LocalContext.current
-    val camera = remember { context.getSystemService(Context.CAMERA_SERVICE) as CameraManager }
-    var torchOn by remember { mutableStateOf(false) }
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val id = runCatching { camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull()
-            if (id != null) runCatching { camera.setTorchMode(id, !torchOn); torchOn = !torchOn }
-        }
-    }
-    val memory = remember {
-        val info = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        val used = ((info.totalMem - info.availMem).coerceAtLeast(0) / (1024L * 1024L))
-        val total = info.totalMem / (1024L * 1024L)
-        "$used / $total MB RAM"
-    }
-    val storage = remember {
-        val stat = StatFs(android.os.Environment.getDataDirectory().absolutePath)
-        val total = stat.totalBytes / (1024L * 1024L * 1024L)
-        val free = stat.availableBytes / (1024L * 1024L * 1024L)
-        (total - free).coerceAtLeast(0).toString() + " / " + total + " GB storage"
-    }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text("QUICK UTILITIES", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            UtilityAction("Flashlight", if (torchOn) "On" else "Off", Modifier.weight(1f)) {
-                if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    val id = runCatching { camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull()
-                    if (id != null) runCatching { camera.setTorchMode(id, !torchOn); torchOn = !torchOn }
-                } else cameraPermission.launch(android.Manifest.permission.CAMERA)
-            }
-            UtilityAction("Wi-Fi", "Settings", Modifier.weight(1f)) { runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } }
-            UtilityAction("Bluetooth", "Settings", Modifier.weight(1f)) { runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
-        }
-        Spacer(Modifier.height(9.dp))
-        Text(memory, color = Color.White.copy(alpha = .82f), fontSize = 11.sp)
-        Text(storage, color = Color.White.copy(alpha = .62f), fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun UtilityAction(title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .09f))
-        .clickable(onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        Text(subtitle, color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
-    }
-}
-
-@Composable
-private fun ScratchpadWidget(prefs: LauncherPrefs) {
-    val tasks = remember(prefs) { mutableStateListOf<String>().apply { addAll(prefs.scratchpadItems()) } }
-    var draft by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
-        Text("SCRATCHPAD", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(5.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                singleLine = true, placeholder = { Text("Add a quick task", fontSize = 12.sp) })
-            TextButton(onClick = {
-                val value = draft.trim()
-                if (value.isNotEmpty() && tasks.size < 30) {
-                    tasks.add(value); prefs.setScratchpadItems(tasks.toList()); draft = ""
+                Surface(Modifier.align(Alignment.TopCenter).offset(x = (-224).dp, y = cardTop)
+                    .width(190.dp).heightIn(max = 210.dp), shape = RoundedCornerShape(16.dp),
+                    color = Color(0xE91B2029), tonalElevation = 6.dp) {
+                    LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                        items(suggestions, key = { it.componentName.flattenToString() }) { app ->
+                            Row(Modifier.fillMaxWidth().clickable { onLaunch(app) }.padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                AppIconImage(app, repository, 25, monochrome)
+                                Spacer(Modifier.width(9.dp))
+                                Text(app.label, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
-            }) { Text("Add") }
-        }
-        tasks.take(3).forEachIndexed { index, task ->
-            Row(Modifier.fillMaxWidth().clickable {
-                tasks.removeAt(index); prefs.setScratchpadItems(tasks.toList())
-            }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("•", color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
-                Spacer(Modifier.width(8.dp))
-                Text(task, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (tasks.isEmpty()) Text("Your quick notes stay on this device.", color = Color.White.copy(alpha = .5f), fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun AndroidWidgetsPage(helper: WidgetHostHelper, widgetCounter: Int) {
-    val ids = remember(widgetCounter) { helper.widgetIds() }
-    if (ids.isEmpty()) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-            Text("ANDROID WIDGETS", color = Color.White.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            Text("Add third-party widgets from Launcher Settings.", color = Color.White, fontSize = 14.sp)
-        }
-    } else {
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ids, key = { it }) { id ->
-                HostedAndroidWidget(helper, id, Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 230.dp))
             }
         }
     }
