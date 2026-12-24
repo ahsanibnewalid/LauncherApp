@@ -107,6 +107,52 @@ class LauncherPrefs(context: Context) {
     fun rightShortcut(): String = p.getString("right_shortcut", "") ?: ""
     fun setShortcuts(left: String, right: String) { p.edit().putString("left_shortcut", left).putString("right_shortcut", right).apply() }
 
+    // Theme & layout engine. Stable string values keep JSON backups forward-compatible.
+    fun accentPreset() = p.getString("theme_accent", "mint") ?: "mint"
+    fun setAccentPreset(v: String) { p.edit().putString("theme_accent", v.takeIf { it in setOf("white","mint","cyan","amber","lavender","wallpaper") } ?: "mint").apply() }
+    fun textTone() = p.getString("theme_text_tone", "white") ?: "white"
+    fun setTextTone(v: String) { p.edit().putString("theme_text_tone", v.takeIf { it in setOf("white","cream") } ?: "white").apply() }
+    fun textShadow() = p.getString("theme_text_shadow", "subtle") ?: "subtle"
+    fun setTextShadow(v: String) { p.edit().putString("theme_text_shadow", v.takeIf { it in setOf("off","subtle","strong") } ?: "subtle").apply() }
+    fun fontStyle() = p.getString("theme_font", "sans") ?: "sans"
+    fun setFontStyle(v: String) { p.edit().putString("theme_font", v.takeIf { it in setOf("sans","mono","rounded","serif") } ?: "sans").apply() }
+    fun appLabelSize() = p.getFloat("theme_label_size", 16f).coerceIn(14f,22f)
+    fun setAppLabelSize(v: Float) { p.edit().putFloat("theme_label_size",v.coerceIn(14f,22f)).apply() }
+    fun rowSpacing() = p.getString("theme_row_spacing","balanced") ?: "balanced"
+    fun setRowSpacing(v: String) { p.edit().putString("theme_row_spacing",v.takeIf { it in setOf("compact","balanced","relaxed") } ?: "balanced").apply() }
+    fun showAppIcons() = p.getBoolean("theme_show_icons",true)
+    fun setShowAppIcons(v: Boolean) { p.edit().putBoolean("theme_show_icons",v).apply() }
+    fun iconSize() = p.getFloat("theme_icon_size",28f).coerceIn(20f,40f)
+    fun setIconSize(v: Float) { p.edit().putFloat("theme_icon_size",v.coerceIn(20f,40f)).apply() }
+    fun iconMask() = p.getString("theme_icon_mask","original") ?: "original"
+    fun setIconMask(v: String) { p.edit().putString("theme_icon_mask",v.takeIf { it in setOf("original","circle","squircle","monochrome","dots") } ?: "original").apply() }
+    fun clockStyle() = p.getString("theme_clock_style","large") ?: "large"
+    fun setClockStyle(v: String) { p.edit().putString("theme_clock_style",v.takeIf { it in setOf("large","outlined","compact","hidden") } ?: "large").apply() }
+    fun clockScale() = p.getString("theme_clock_scale","large") ?: "large"
+    fun setClockScale(v: String) { p.edit().putString("theme_clock_scale",v.takeIf { it in setOf("small","medium","large") } ?: "large").apply() }
+    fun use24HourClock() = p.getBoolean("theme_clock_24h",false)
+    fun setUse24HourClock(v: Boolean) { p.edit().putBoolean("theme_clock_24h",v).apply() }
+    fun showClockDate() = p.getBoolean("theme_clock_date",true)
+    fun setShowClockDate(v: Boolean) { p.edit().putBoolean("theme_clock_date",v).apply() }
+    fun showClockBattery() = p.getBoolean("theme_clock_battery",true)
+    fun setShowClockBattery(v: Boolean) { p.edit().putBoolean("theme_clock_battery",v).apply() }
+    fun showClockAlarm() = p.getBoolean("theme_clock_alarm",true)
+    fun setShowClockAlarm(v: Boolean) { p.edit().putBoolean("theme_clock_alarm",v).apply() }
+
+    fun applyThemePreset(preset: String) {
+        val e = p.edit()
+        when (preset) {
+            "niagara" -> e.putString("theme_accent","mint").putString("theme_text_tone","white").putString("theme_text_shadow","subtle").putString("theme_font","sans").putFloat("theme_label_size",16f).putString("theme_row_spacing","balanced").putBoolean("theme_show_icons",true).putFloat("theme_icon_size",28f).putString("theme_icon_mask","original").putString("theme_clock_style","large")
+            "terminal" -> e.putString("theme_accent","mint").putString("theme_text_tone","cream").putString("theme_text_shadow","off").putString("theme_font","mono").putFloat("theme_label_size",16f).putString("theme_row_spacing","compact").putBoolean("theme_show_icons",true).putFloat("theme_icon_size",24f).putString("theme_icon_mask","monochrome").putString("theme_clock_style","compact")
+            "minimal" -> e.putString("theme_accent","white").putString("theme_text_tone","white").putString("theme_text_shadow","off").putString("theme_font","sans").putFloat("theme_label_size",18f).putString("theme_row_spacing","relaxed").putBoolean("theme_show_icons",false).putFloat("theme_icon_size",20f).putString("theme_icon_mask","dots").putString("theme_clock_style","hidden")
+            else -> { resetTheme(); return }
+        }
+        e.apply()
+    }
+    fun resetTheme() {
+        p.edit().remove("theme_accent").remove("theme_text_tone").remove("theme_text_shadow").remove("theme_font").remove("theme_label_size").remove("theme_row_spacing").remove("theme_show_icons").remove("theme_icon_size").remove("theme_icon_mask").remove("theme_clock_style").remove("theme_clock_scale").remove("theme_clock_24h").remove("theme_clock_date").remove("theme_clock_battery").remove("theme_clock_alarm").apply()
+    }
+
     fun exportJson(): String {
         val root = JSONObject()
         root.put("version", 2)
@@ -134,6 +180,13 @@ class LauncherPrefs(context: Context) {
         root.put("notificationPreviews", notificationPreviews())
         root.put("leftShortcut", leftShortcut())
         root.put("rightShortcut", rightShortcut())
+        root.put("theme", JSONObject().apply {
+            put("accent",accentPreset()); put("textTone",textTone()); put("textShadow",textShadow())
+            put("font",fontStyle()); put("labelSize",appLabelSize().toDouble()); put("rowSpacing",rowSpacing())
+            put("showIcons",showAppIcons()); put("iconSize",iconSize().toDouble()); put("iconMask",iconMask())
+            put("clockStyle",clockStyle()); put("clockScale",clockScale()); put("clock24h",use24HourClock())
+            put("clockDate",showClockDate()); put("clockBattery",showClockBattery()); put("clockAlarm",showClockAlarm())
+        })
         return root.toString(2)
     }
 
@@ -153,6 +206,7 @@ class LauncherPrefs(context: Context) {
         val pages = (0 until pageArray.length()).map { pageArray.getString(it) }.filter { it in setOf("clock", "media", "utilities", "scratchpad", "android") }.toSet() + "clock"
         val order = (0 until orderArray.length()).map { orderArray.getString(it) }
         val scratch = (0 until scratchArray.length()).map { scratchArray.getString(it) }.take(30)
+        val theme = root.optJSONObject("theme") ?: JSONObject()
         val moods = JSONObject().apply { Mood.values().forEach { mood -> put(mood.key, moodPinsObject.optJSONArray(mood.key) ?: JSONArray()) } }
         p.edit()
             .putStringSet("favorite_apps", pinList.toSet())
@@ -179,6 +233,21 @@ class LauncherPrefs(context: Context) {
             .putBoolean("notification_previews", root.optBoolean("notificationPreviews", true))
             .putString("left_shortcut", root.optString("leftShortcut", ""))
             .putString("right_shortcut", root.optString("rightShortcut", ""))
+            .putString("theme_accent",theme.optString("accent","mint").takeIf { it in setOf("white","mint","cyan","amber","lavender","wallpaper") } ?: "mint")
+            .putString("theme_text_tone",theme.optString("textTone","white").takeIf { it in setOf("white","cream") } ?: "white")
+            .putString("theme_text_shadow",theme.optString("textShadow","subtle").takeIf { it in setOf("off","subtle","strong") } ?: "subtle")
+            .putString("theme_font",theme.optString("font","sans").takeIf { it in setOf("sans","mono","rounded","serif") } ?: "sans")
+            .putFloat("theme_label_size",theme.optDouble("labelSize",16.0).toFloat().coerceIn(14f,22f))
+            .putString("theme_row_spacing",theme.optString("rowSpacing","balanced").takeIf { it in setOf("compact","balanced","relaxed") } ?: "balanced")
+            .putBoolean("theme_show_icons",theme.optBoolean("showIcons",true))
+            .putFloat("theme_icon_size",theme.optDouble("iconSize",28.0).toFloat().coerceIn(20f,40f))
+            .putString("theme_icon_mask",theme.optString("iconMask","original").takeIf { it in setOf("original","circle","squircle","monochrome","dots") } ?: "original")
+            .putString("theme_clock_style",theme.optString("clockStyle","large").takeIf { it in setOf("large","outlined","compact","hidden") } ?: "large")
+            .putString("theme_clock_scale",theme.optString("clockScale","large").takeIf { it in setOf("small","medium","large") } ?: "large")
+            .putBoolean("theme_clock_24h",theme.optBoolean("clock24h",false))
+            .putBoolean("theme_clock_date",theme.optBoolean("clockDate",true))
+            .putBoolean("theme_clock_battery",theme.optBoolean("clockBattery",true))
+            .putBoolean("theme_clock_alarm",theme.optBoolean("clockAlarm",true))
             .apply()
         true
     }.getOrDefault(false)
