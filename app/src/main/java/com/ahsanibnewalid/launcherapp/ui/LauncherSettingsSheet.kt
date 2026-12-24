@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ahsanibnewalid.launcherapp.data.LauncherPrefs
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LauncherSettingsSheet(
     prefs: LauncherPrefs,
@@ -71,6 +72,7 @@ fun LauncherSettingsSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppChoiceField(value: String, apps: List<String>, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
