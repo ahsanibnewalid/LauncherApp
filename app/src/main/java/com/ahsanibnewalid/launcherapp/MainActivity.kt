@@ -253,6 +253,8 @@ private fun LauncherScreen(repository: AppRepository) {
             LauncherSettingsSheet(
                 prefs = prefs,
                 appComponents = apps.map { it.componentName.flattenToString() },
+                hiddenPackages = prefs.hidden(),
+                onUnhide = { packageName -> prefs.setHidden(prefs.hidden() - packageName); refreshPrefs() },
                 onClose = { settingsOpen = false; refreshPrefs() },
                 onRequestAccessibility = { requestAccessibility(context) }
             )
