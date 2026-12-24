@@ -551,6 +551,8 @@ private fun AlphabetIndexBar(
     apps: List<LauncherAppInfo>,
     repository: AppRepository,
     monochrome: Boolean,
+    accent: Color = Color(0xFF75F2C2),
+    textColor: Color = Color.White,
     modifier: Modifier = Modifier,
     onSelect: (String) -> Unit,
     onLaunch: (LauncherAppInfo) -> Unit
@@ -613,7 +615,7 @@ private fun AlphabetIndexBar(
                 val distance = if (active < 0) 99 else abs(index - active)
                 val wave = if (active < 0) 0f else 48f * exp(-(distance * distance) / (2f * 2.1f * 2.1f))
                 val offset by animateDpAsState(targetValue = (-wave).dp, label = "wide-alphabet-wave")
-                Text(entry, color = if (index == active) Color.White else Color.White.copy(alpha = .72f),
+                Text(entry, color = if (index == active) accent else textColor.copy(alpha = .72f),
                     fontSize = when (distance) { 0 -> 18.sp; 1 -> 14.sp; 2 -> 12.sp; else -> 10.sp },
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.offset(x = offset))
             }
@@ -622,7 +624,7 @@ private fun AlphabetIndexBar(
             val bubbleY = with(density) { (previewY - 22.dp.toPx()).toDp().coerceIn(0.dp, (maxHeight - 48.dp).coerceAtLeast(0.dp)) }
             Box(Modifier.align(Alignment.TopCenter).offset(x = (-70).dp, y = bubbleY)
                 .clip(RoundedCornerShape(18.dp)).background(Color(0xE6262C37)).padding(horizontal = 17.dp, vertical = 10.dp)) {
-                Text(activeLetter, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(activeLetter, color = accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
             if (suggestions.isNotEmpty()) {
                 val cardHeight = (minOf(suggestions.size, 5) * 42).dp
@@ -672,7 +674,7 @@ private fun HeaderWidgetPager(
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(cardColor)
                 .combinedClickable(onClick = {}, onLongClick = onLongPress).padding(16.dp)) {
                 when (pageKeys[page]) {
-                    "clock" -> ClockWidget(onClock, onDate, Modifier.fillMaxWidth().align(Alignment.CenterStart))
+                    "clock" -> ClockWidget(prefs, onClock, onDate, Modifier.fillMaxWidth().align(Alignment.CenterStart))
                     "media" -> MediaControllerWidget()
                     "utilities" -> QuickUtilitiesWidget()
                     "scratchpad" -> ScratchpadWidget(prefs)
@@ -684,7 +686,7 @@ private fun HeaderWidgetPager(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             pageKeys.indices.forEach { index ->
                 Box(Modifier.padding(horizontal = 3.dp).size(if (pagerState.currentPage == index) 7.dp else 5.dp)
-                    .clip(CircleShape).background(Color.White.copy(alpha = if (pagerState.currentPage == index) .95f else .35f)))
+                    .clip(CircleShape).background(if (pagerState.currentPage == index) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .35f)))
             }
         }
     }
@@ -861,11 +863,11 @@ private fun openCalendar(context: Context) {
 }
 
 @Composable
-private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit, modifier: Modifier = Modifier) {
+private fun ClockWidget(prefs: LauncherPrefs, onClock: () -> Unit, onDate: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
-    val time = remember(now) { SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(now)) }
+    val time = remember(now, prefs.use24HourClock()) { SimpleDateFormat(if (prefs.use24HourClock()) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(now)) }
     val date = remember(now) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(now)) }
     val battery = remember(now) {
         (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
@@ -874,11 +876,32 @@ private fun ClockWidget(onClock: () -> Unit, onDate: () -> Unit, modifier: Modif
         runCatching { (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime }
             .getOrNull()?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) }
     }
-    Column(modifier = modifier, horizontalAlignment = Alignment.Start) {
-        Text(time, color = Color.White, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
-        Text(date, color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onDate))
-        val details = listOfNotNull(battery?.let { "$it% battery" }, alarm?.let { "Alarm $it" }).joinToString("  ·  ")
-        if (details.isNotBlank()) Text(details, color = Color.White.copy(alpha = .48f), fontSize = 11.sp)
+    val scale = when (prefs.clockScale()) { "small" -> .72f; "medium" -> .86f; else -> 1f }
+    val clockSize = (48f * scale).sp
+    if (prefs.clockStyle() != "hidden") {
+        Column(modifier = modifier, horizontalAlignment = if (prefs.clockStyle() == "outlined") Alignment.CenterHorizontally else Alignment.Start) {
+            when (prefs.clockStyle()) {
+                "compact" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = MaterialTheme.colorScheme.primary, fontSize = clockSize, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+                    if (prefs.showClockDate()) Text("  ·  $date", color = Color.White.copy(alpha = .7f), fontSize = 12.sp, modifier = Modifier.clickable(onClick = onDate))
+                }
+                "outlined" -> Surface(shape = RoundedCornerShape(16.dp), color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(time, color = Color.White, fontSize = clockSize, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+                        if (prefs.showClockDate()) Text(date, color = Color.White.copy(alpha = .72f), fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDate))
+                    }
+                }
+                else -> {
+                    Text(time, color = Color.White, fontSize = clockSize, lineHeight = (52f * scale).sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onClock))
+                    if (prefs.showClockDate()) Text(date, color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onDate))
+                }
+            }
+            val details = listOfNotNull(
+                battery?.takeIf { prefs.showClockBattery() }?.let { "$it% battery" },
+                alarm?.takeIf { prefs.showClockAlarm() }?.let { "Alarm $it" }
+            ).joinToString("  ·  ")
+            if (details.isNotBlank()) Text(details, color = Color.White.copy(alpha = .48f), fontSize = 11.sp)
+        }
     }
 }
 /**
