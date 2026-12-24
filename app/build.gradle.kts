@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val signingStorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+val signingAlias = System.getenv("ALIAS")
+val signingStorePassword = System.getenv("KEY_STORE_PASSWORD")
+val signingKeyPassword = System.getenv("KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    signingStorePath, signingAlias, signingStorePassword, signingKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.ahsanibnewalid.launcherapp"
     compileSdk = 35
@@ -16,12 +24,26 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(signingStorePath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
     buildFeatures { compose = true }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
