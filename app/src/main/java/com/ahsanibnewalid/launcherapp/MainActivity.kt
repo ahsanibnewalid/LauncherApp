@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -1072,7 +1073,7 @@ private fun AppIconImage(app: LauncherAppInfo, repository: AppRepository, size: 
     val iconShape = when (mask) {
         "circle" -> CircleShape
         "squircle" -> RoundedCornerShape(28.dp)
-        else -> RoundedCornerShape(14.dp)
+        else -> RectangleShape
     }
     var icon by remember(app.packageName, app.activityName) {
         mutableStateOf(IconPackManager.peek(app))
