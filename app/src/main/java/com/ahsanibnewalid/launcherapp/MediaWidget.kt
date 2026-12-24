@@ -73,4 +73,4 @@ fun MediaWidget() {
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    androidx.compose.foundation.clickable(onClick = onClick)
+    this.clickable(onClick = onClick)
