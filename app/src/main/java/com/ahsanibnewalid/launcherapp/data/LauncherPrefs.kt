@@ -17,7 +17,10 @@ class LauncherPrefs(context: Context) {
     fun setPinned(value: List<String>) { p.edit().putStringSet("favorite_apps", value.distinct().toSet()).apply() }
 
     fun mood(): Mood = runCatching { Mood.valueOf(p.getString("active_mood", "DAILY") ?: "DAILY") }.getOrDefault(Mood.DAILY)
-    fun setMood(value: Mood) { p.edit().putString("active_mood", value.name).apply() }
+    fun setMood(value: Mood) {
+        if (!p.getBoolean("mood_pins_initialized_" + value.key, false)) setMoodPins(value, pinned())
+        p.edit().putString("active_mood", value.name).apply()
+    }
     fun moodPins(mood: Mood): List<String> {
         val json = runCatching { JSONObject(p.getString("mood_pins", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val array = json.optJSONArray(mood.key) ?: return emptyList()
@@ -26,13 +29,18 @@ class LauncherPrefs(context: Context) {
     fun setMoodPins(mood: Mood, components: List<String>) {
         val json = runCatching { JSONObject(p.getString("mood_pins", "{}") ?: "{}") }.getOrDefault(JSONObject())
         json.put(mood.key, JSONArray(components.distinct()))
-        p.edit().putString("mood_pins", json.toString()).apply()
+        p.edit().putString("mood_pins", json.toString()).putBoolean("mood_pins_initialized_" + mood.key, true).apply()
     }
     fun effectivePins(): List<String> {
         val selected = mood()
-        val custom = moodPins(selected)
-        val source = if (custom.isNotEmpty()) custom else pinned()
-        return source.take(if (unlimitedFavorites()) Int.MAX_VALUE else favoritesLimit().coerceAtMost(selected.defaultLimit.takeIf { p.getBoolean("mood_limit_enabled", false) } ?: favoritesLimit()))
+        val configured = p.getBoolean("mood_pins_initialized_" + selected.key, false)
+        val source = if (configured) moodPins(selected) else pinned()
+        val limit = when {
+            moodLimitEnabled() -> favoritesLimit().coerceAtMost(selected.defaultLimit)
+            unlimitedFavorites() -> Int.MAX_VALUE
+            else -> favoritesLimit()
+        }
+        return source.take(limit)
     }
 
     fun favoritesLimit(): Int = p.getInt("favorites_limit", 8).coerceIn(3, 15)
@@ -105,6 +113,9 @@ class LauncherPrefs(context: Context) {
         root.put("pinned", JSONArray(pinned()))
         root.put("mood", mood().name)
         root.put("moodPins", JSONObject().apply { Mood.values().forEach { put(it.key, JSONArray(moodPins(it))) } })
+        root.put("moodPinsConfigured", JSONObject().apply {
+            Mood.values().forEach { put(it.key, p.getBoolean("mood_pins_initialized_" + it.key, false)) }
+        })
         root.put("favoritesLimit", favoritesLimit())
         root.put("unlimitedFavorites", unlimitedFavorites())
         root.put("moodLimitEnabled", moodLimitEnabled())
@@ -133,6 +144,7 @@ class LauncherPrefs(context: Context) {
         val labelsObject = root.optJSONObject("labels") ?: JSONObject()
         val foldersObject = root.optJSONObject("popupFolders") ?: JSONObject()
         val moodPinsObject = root.optJSONObject("moodPins") ?: JSONObject()
+        val moodPinsConfigured = root.optJSONObject("moodPinsConfigured")
         val pageArray = root.optJSONArray("enabledWidgetPages") ?: JSONArray()
         val orderArray = root.optJSONArray("widgetPageOrder") ?: JSONArray()
         val scratchArray = root.optJSONArray("scratchpadItems") ?: JSONArray()
@@ -146,6 +158,9 @@ class LauncherPrefs(context: Context) {
             .putStringSet("favorite_apps", pinList.toSet())
             .putString("active_mood", runCatching { Mood.valueOf(root.optString("mood", "DAILY")).name }.getOrDefault("DAILY"))
             .putString("mood_pins", moods.toString())
+            .putBoolean("mood_pins_initialized_focus", moodPinsConfigured?.optBoolean("focus", moodPinsObject.has("focus")) ?: moodPinsObject.has("focus"))
+            .putBoolean("mood_pins_initialized_daily", moodPinsConfigured?.optBoolean("daily", moodPinsObject.has("daily")) ?: moodPinsObject.has("daily"))
+            .putBoolean("mood_pins_initialized_work", moodPinsConfigured?.optBoolean("work", moodPinsObject.has("work")) ?: moodPinsObject.has("work"))
             .putInt("favorites_limit", root.optInt("favoritesLimit", 8).coerceIn(3, 15))
             .putBoolean("favorites_unlimited", root.optBoolean("unlimitedFavorites", false))
             .putBoolean("mood_limit_enabled", root.optBoolean("moodLimitEnabled", true))
