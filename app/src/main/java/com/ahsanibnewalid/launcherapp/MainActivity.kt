@@ -1,6 +1,14 @@
 package com.ahsanibnewalid.launcherapp
 
 import android.app.AlarmManager
+import android.app.ActivityManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.hardware.camera2.CameraManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.StatFs
 import android.os.BatteryManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -12,6 +20,8 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,6 +44,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -56,12 +68,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -71,6 +85,8 @@ import com.ahsanibnewalid.launcherapp.data.AppRepository
 import com.ahsanibnewalid.launcherapp.data.LauncherAppInfo
 import com.ahsanibnewalid.launcherapp.data.LauncherPrefs
 import com.ahsanibnewalid.launcherapp.ui.LauncherSettingsSheet
+import com.ahsanibnewalid.launcherapp.data.LauncherPrefs.Mood
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -84,6 +100,7 @@ import android.graphics.drawable.Drawable
 
 class MainActivity : ComponentActivity() {
     private lateinit var repository: AppRepository
+    private lateinit var widgetHostHelper: WidgetHostHelper
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -93,8 +110,11 @@ class MainActivity : ComponentActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         repository = AppRepository(applicationContext).also { it.start() }
-        setContent { MaterialTheme { LauncherScreen(repository) } }
+        widgetHostHelper = WidgetHostHelper(applicationContext)
+        setContent { MaterialTheme { LauncherScreen(repository, widgetHostHelper) } }
     }
+    override fun onStart() { super.onStart(); if (::widgetHostHelper.isInitialized) widgetHostHelper.startListening() }
+    override fun onStop() { if (::widgetHostHelper.isInitialized) widgetHostHelper.stopListening(); super.onStop() }
     override fun onDestroy() {
         if (::repository.isInitialized) repository.close()
         super.onDestroy()
@@ -103,13 +123,19 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LauncherScreen(repository: AppRepository) {
+private fun LauncherScreen(repository: AppRepository, widgetHostHelper: WidgetHostHelper) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
     val apps by repository.apps.collectAsState()
     val prefs = remember { LauncherPrefs(context) }
+    val widgetPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = widgetHostHelper.acceptPickerResult(result.resultCode, result.data)
+        if (id == null && result.data != null) result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)?.takeIf { it >= 0 }?.let(widgetHostHelper::removeWidget)
+        refreshWidgetCounter++
+    }
+    var refreshWidgetCounter by remember { mutableIntStateOf(0) }
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -123,14 +149,15 @@ private fun LauncherScreen(repository: AppRepository) {
     val notificationPreviews by LauncherNotificationService.previews.collectAsState()
     var refreshVersion by remember { mutableIntStateOf(0) }
     val popupFolders = remember(refreshVersion) { prefs.popupFolders() }
-    val pinned = remember(refreshVersion) { prefs.pinned() }
+    val pinned = remember(refreshVersion) { prefs.effectivePins() }
     val hidden = remember(refreshVersion) { prefs.hidden() }
     val labels = remember(refreshVersion) { prefs.labels() }
     val visibleApps = remember(apps, hidden) { apps.filterNot { it.packageName in hidden } }
     val appMap = remember(apps) { apps.associateBy { it.componentName.flattenToString() } }
-    val favorites = pinned.mapNotNull { appMap[it] }.take(7)
+    val favorites = pinned.mapNotNull { appMap[it] }
     val monochromeIcons = remember(refreshVersion) { prefs.monochromeIcons() }
     var lastAutoLaunch by remember { mutableStateOf("") }
+    var selectedMoodDialog by remember { mutableStateOf(false) }
 
     fun refreshPrefs() { refreshVersion++ }
     fun closeDrawer() {
@@ -152,11 +179,16 @@ private fun LauncherScreen(repository: AppRepository) {
     }
     fun togglePin(app: LauncherAppInfo) {
         val key = app.componentName.flattenToString()
-        val list = prefs.pinned().toMutableList()
+        val list = prefs.effectivePins().toMutableList()
         if (key in list) list.remove(key)
-        else if (list.size < 7) list.add(key)
-        else Toast.makeText(context, "Maximum seven pinned apps", Toast.LENGTH_SHORT).show()
-        prefs.setPinned(list); refreshPrefs()
+        else {
+            val max = if (prefs.unlimitedFavorites()) Int.MAX_VALUE else prefs.favoritesLimit()
+            if (list.size < max) list.add(key)
+            else { Toast.makeText(context, "Favorites limit reached. Increase it in Settings.", Toast.LENGTH_SHORT).show(); return }
+        }
+        prefs.setMoodPins(prefs.mood(), list)
+        prefs.setPinned(list)
+        refreshPrefs()
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     fun hideApp(app: LauncherAppInfo) {
@@ -178,6 +210,10 @@ private fun LauncherScreen(repository: AppRepository) {
             val installed = apps.mapTo(mutableSetOf()) { it.componentName.flattenToString() }
             val cleaned = prefs.pinned().filter { it in installed }
             if (cleaned != prefs.pinned()) prefs.setPinned(cleaned)
+            Mood.values().forEach { mood ->
+                val current = prefs.moodPins(mood)
+                if (current.isNotEmpty()) prefs.setMoodPins(mood, current.filter { it in installed })
+            }
         }
     }
     LaunchedEffect(drawerOpen) {
@@ -233,58 +269,60 @@ private fun LauncherScreen(repository: AppRepository) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text("⚙", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable { settingsOpen = true }.padding(10.dp))
                 }
-                Spacer(Modifier.height(18.dp))
-                ClockWidget(
+                Spacer(Modifier.height(8.dp))
+                HeaderWidgetPager(
+                    prefs = prefs,
+                    helper = widgetHostHelper,
+                    widgetCounter = refreshWidgetCounter,
                     onClock = { openClock(context) },
                     onDate = { openCalendar(context) },
-                    modifier = Modifier.align(Alignment.Start).padding(start = 28.dp)
+                    onLongPress = { selectedMoodDialog = true }
                 )
-                Spacer(Modifier.height(58.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),
-                    horizontalAlignment = Alignment.Start
+                Spacer(Modifier.height(20.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 28.dp, end = 12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    favorites.forEachIndexed { index, app ->
+                    items(favorites, key = { it.componentName.flattenToString() }) { app ->
                         val key = app.componentName.flattenToString()
                         val preview = if (prefs.notificationPreviews()) notificationPreviews[app.packageName] else null
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .pointerInput(app, preview) {
-                                    var drag = 0f
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { change, amount -> drag += amount; change.consume() },
-                                        onDragEnd = {
-                                            when {
-                                                drag > 48f -> popupTarget = app
-                                                drag < -48f && preview != null -> LauncherNotificationService.dismiss(app.packageName)
-                                            }
-                                            drag = 0f
-                                        },
-                                        onDragCancel = { drag = 0f }
-                                    )
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .pointerInput(app, preview) {
+                                        var drag = 0f
+                                        detectHorizontalDragGestures(
+                                            onHorizontalDrag = { change, amount -> drag += amount; change.consume() },
+                                            onDragEnd = {
+                                                when {
+                                                    drag > 48f -> popupTarget = app
+                                                    drag < -48f && preview != null -> LauncherNotificationService.dismiss(app.packageName)
+                                                }
+                                                drag = 0f
+                                            },
+                                            onDragCancel = { drag = 0f }
+                                        )
+                                    }
+                                    .combinedClickable(onClick = { launch(app) }, onLongClick = { selected = app })
+                                    .padding(vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppIconImage(app, repository, 27, monochromeIcons)
+                                Spacer(Modifier.width(16.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(labels[key] ?: app.label, color = Color.White, fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f), 3f)))
+                                    if (preview != null) Text(preview.displayText, color = Color.White.copy(alpha = .58f),
+                                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                .combinedClickable(onClick = { launch(app) }, onLongClick = { selected = app })
-                                .padding(vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconImage(app, repository, 27, monochromeIcons)
-                            Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(labels[key] ?: app.label, color = Color.White, fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f), 3f)))
-                                if (preview != null) Text(preview.displayText, color = Color.White.copy(alpha = .58f),
-                                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            if (app != favorites.lastOrNull()) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
                         }
-                        if (index != favorites.lastIndex) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
                     }
-                    if (favorites.isEmpty()) {
-                        Text(
-                            "Open the app drawer and long-press an app to pin it",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 13.sp
-                        )
+                    if (favorites.isEmpty()) item {
+                        Text("Open the app drawer and long-press an app to pin it", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -326,7 +364,25 @@ private fun LauncherScreen(repository: AppRepository) {
                 hiddenPackages = prefs.hidden(),
                 onUnhide = { packageName -> prefs.setHidden(prefs.hidden() - packageName); refreshPrefs() },
                 onClose = { settingsOpen = false; refreshPrefs() },
-                onRequestAccessibility = { requestAccessibility(context) }
+                onRequestAccessibility = { requestAccessibility(context) },
+                onAddWidget = {
+                    val id = widgetHostHelper.allocateWidgetId()
+                    widgetPicker.launch(widgetHostHelper.pickerIntent(id))
+                }
+            )
+        }
+        if (selectedMoodDialog) {
+            AlertDialog(
+                onDismissRequest = { selectedMoodDialog = false },
+                title = { Text("Choose mood profile") },
+                text = { Column {
+                    Mood.values().forEach { mood ->
+                        TextButton(onClick = { prefs.setMood(mood); refreshPrefs(); selectedMoodDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(when (mood) { Mood.FOCUS -> "Focus Mode · top 4"; Mood.DAILY -> "Daily Mode · top 8"; Mood.WORK -> "All-Access / Work · up to 15" })
+                        }
+                    }
+                } },
+                confirmButton = { TextButton(onClick = { selectedMoodDialog = false }) { Text("Close") } }
             )
         }
         selected?.let { app ->
