@@ -716,6 +716,7 @@ private fun UtilityAction(title: String, subtitle: String, modifier: Modifier = 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ScratchpadWidget(prefs: LauncherPrefs) {
     val tasks = remember(prefs) { mutableStateListOf<String>().apply { addAll(prefs.scratchpadItems()) } }
