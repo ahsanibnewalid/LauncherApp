@@ -28,6 +28,7 @@ fun LauncherSettingsSheet(
     var autoMatch by remember { mutableStateOf(prefs.autoOpenSingleMatch()) }
     var dim by remember { mutableFloatStateOf(prefs.dim()) }
     var grid by remember { mutableStateOf(prefs.grid()) }
+    var monochrome by remember { mutableStateOf(prefs.monochromeIcons()) }
     var left by remember { mutableStateOf(prefs.leftShortcut()) }
     var right by remember { mutableStateOf(prefs.rightShortcut()) }
     var backup by remember { mutableStateOf("") }
@@ -42,6 +43,10 @@ fun LauncherSettingsSheet(
             }
             Text("Wallpaper dim: ${(dim * 100).toInt()}%")
             Slider(value = dim, onValueChange = { dim = it; prefs.setDim(it) }, valueRange = 0f..0.8f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Monochrome White Icons")
+                Switch(monochrome, { monochrome = it; prefs.setMonochromeIcons(it) })
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Four-column icon grid")
                 Switch(grid, { grid = it; prefs.setGrid(it) })
