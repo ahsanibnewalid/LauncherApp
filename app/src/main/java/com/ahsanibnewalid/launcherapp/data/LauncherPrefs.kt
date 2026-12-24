@@ -24,6 +24,20 @@ class LauncherPrefs(context: Context) {
     fun setAutoOpenSingleMatch(value: Boolean) { p.edit().putBoolean("auto_single_match", value).apply() }
     fun dim(): Float = p.getFloat("wallpaper_dim", 0.30f).coerceIn(0f, .8f)
     fun setDim(value: Float) { p.edit().putFloat("wallpaper_dim", value.coerceIn(0f, .8f)).apply() }
+    fun popupFolders(): Map<String, List<String>> {
+        val json = runCatching { JSONObject(p.getString("popup_folders", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        return json.keys().asSequence().associateWith { key ->
+            val array = json.optJSONArray(key) ?: JSONArray()
+            (0 until array.length()).mapNotNull { i -> array.optString(i).takeIf { it.isNotBlank() } }
+        }
+    }
+    fun setPopupFolder(favorite: String, components: List<String>) {
+        val json = runCatching { JSONObject(p.getString("popup_folders", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        if (components.isEmpty()) json.remove(favorite) else json.put(favorite, JSONArray(components.distinct()))
+        p.edit().putString("popup_folders", json.toString()).apply()
+    }
+    fun notificationPreviews(): Boolean = p.getBoolean("notification_previews", true)
+    fun setNotificationPreviews(value: Boolean) { p.edit().putBoolean("notification_previews", value).apply() }
     fun monochromeIcons(): Boolean = p.getBoolean("monochrome_white_icons", false)
     fun setMonochromeIcons(value: Boolean) { p.edit().putBoolean("monochrome_white_icons", value).apply() }
     fun grid(): Boolean = p.getBoolean("drawer_grid", false)
@@ -42,6 +56,8 @@ class LauncherPrefs(context: Context) {
         root.put("wallpaperDim", dim().toDouble())
         root.put("drawerGrid", grid())
         root.put("monochromeWhiteIcons", monochromeIcons())
+        root.put("popupFolders", JSONObject().apply { popupFolders().forEach { (key, value) -> put(key, JSONArray(value)) } })
+        root.put("notificationPreviews", notificationPreviews())
         root.put("leftShortcut", leftShortcut())
         root.put("rightShortcut", rightShortcut())
         return root.toString(2)
@@ -52,7 +68,8 @@ class LauncherPrefs(context: Context) {
         val pins = root.optJSONArray("pinned") ?: JSONArray()
         val hiddenArray = root.optJSONArray("hidden") ?: JSONArray()
         val labelsObject = root.optJSONObject("labels") ?: JSONObject()
-        val pinList = (0 until pins.length()).map { pins.getString(it) }.distinct().take(5)
+        val foldersObject = root.optJSONObject("popupFolders") ?: JSONObject()
+        val pinList = (0 until pins.length()).map { pins.getString(it) }.distinct().take(7)
         val hiddenSet = (0 until hiddenArray.length()).map { hiddenArray.getString(it) }.toSet()
         p.edit()
             .putStringSet("favorite_apps", pinList.toSet())
@@ -62,6 +79,8 @@ class LauncherPrefs(context: Context) {
             .putFloat("wallpaper_dim", root.optDouble("wallpaperDim", 0.0).toFloat().coerceIn(0f, .8f))
             .putBoolean("drawer_grid", root.optBoolean("drawerGrid", false))
             .putBoolean("monochrome_white_icons", root.optBoolean("monochromeWhiteIcons", false))
+            .putString("popup_folders", foldersObject.toString())
+            .putBoolean("notification_previews", root.optBoolean("notificationPreviews", true))
             .putString("left_shortcut", root.optString("leftShortcut", ""))
             .putString("right_shortcut", root.optString("rightShortcut", ""))
             .apply()
